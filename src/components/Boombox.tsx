@@ -46,7 +46,7 @@ export function BoomboxPlayer({video,close}:{video:string;close:()=>void}){
   if(!seated||!host.current)return;
   let active=true,player:Player|undefined;
   const element=document.createElement('iframe');
-  element.title='Labib’s boombox dedication';
+  element.title='Labibâ€™s boombox dedication';
   element.referrerPolicy='strict-origin-when-cross-origin';
   element.allow='autoplay; encrypted-media';
   element.src='https://www.youtube.com/embed/'+encodeURIComponent(video)+'?enablejsapi=1&playsinline=1&origin='+encodeURIComponent(location.origin);
