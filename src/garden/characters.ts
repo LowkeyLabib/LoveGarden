@@ -9,7 +9,7 @@ export type Pose='idle'|'walk'|'sit'|'plant'|'water'|'sad'|'smoke';
 export type Direction='se'|'sw'|'ne'|'nw';
 export type Point={u:number;v:number};
 export type Gesture='lookout'|'light'|'smoking'|'surprised'|'hurry'|'scold'|'bonk'|'snatch'|'throw'|'embarrassed';
-export type CharacterPose={person:Person;pose:Pose;direction:Direction;frame:number;x:number;y:number;depth:number;hearts:boolean;gesture?:Gesture;gestureTime?:number;idleHeart?:boolean;moment?:MomentPose;catPose?:HumanCatPose};
+export type CharacterPose={person:Person;pose:Pose;direction:Direction;frame:number;x:number;y:number;depth:number;hearts:boolean;gesture?:Gesture;gestureTime?:number;boombox?:boolean;idleHeart?:boolean;moment?:MomentPose;catPose?:HumanCatPose};
 type Job={key:string;seedId:string;kind:'plant'|'water';spot:number;time:number};
 type Actor={person:Person;point:Point;direction:Direction;pose:Pose;route:Point[];goal:string;queue:Job[];job:Job|null;holdUntil:number;blocked:boolean;retryAt:number};
 type Activity={target:Point;goal:string;rest?:Pose;seat?:Point;speed?:number};
@@ -166,6 +166,7 @@ export class CharacterDirector{
  private decorations:GardenState['decorations']|null=null;
  private storm=false;
  private map=new WalkingMap([]);
+ private boxStage:"house"|"bench"="house";
  private rainSmokeAt=0;
  private bench=scenery.find(s=>s.name==='bench')!;
 
@@ -359,6 +360,20 @@ export class CharacterDirector{
   const social=visiting||phase>=80;
   const a=this.labib,b=this.mehezad;
   const visible=this.actors;
+  if(state.boombox){
+   const bench=inverse(this.bench.x,this.bench.y);
+   const seat=(actor:Actor,offset:number)=>this.walk(actor,{target:{u:bench.u+offset,v:bench.v+1.5},seat:inverse(this.bench.x+offset*18,this.bench.y+3),goal:'bench-boombox',rest:'sit'},seconds,now);
+   seat(b,.5);
+   if(this.boxStage==='house'){
+    this.walk(a,{target:{u:15,v:4},goal:'boombox-house'},seconds,now);
+    if(!a.route.length)this.boxStage='bench';
+   }else seat(a,-.5);
+   return visible.map((actor,index)=>{
+    const p=iso(actor.point.u,actor.point.v);
+    return {person:actor.person,...p,depth:actor.pose==='sit'?this.bench.y+1+index*.1:p.y,pose:actor.pose,direction:actor.direction,frame:actor.pose==='walk'?Math.floor(now/150)%4:0,hearts:false,boombox:actor===a&&this.boxStage==='bench'};
+   });
+  }
+  this.boxStage='house';
   if(reduced&&!this.storm)return visible.map(character=>{
    character.queue=[];character.job=null;character.route=[];character.goal='';
    const p=this.storm?iso(10,10):iso(character.person==='labib'?8.5:9.5,12.5);

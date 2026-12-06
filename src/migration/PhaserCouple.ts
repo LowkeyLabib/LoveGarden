@@ -59,6 +59,7 @@ export class PhaserCouple {
  private actors:Record<Person,ReturnType<typeof actor>>;
  private supportingHands:Phaser.GameObjects.Graphics;
  private cat:Phaser.GameObjects.Image;
+ private boxReady=false;
  private timeline=new CharacterTimeline();
  private outfits:Record<Person,string[]>={labib:[],mehezad:[]};
  private loading=new Set<string>();
@@ -135,6 +136,16 @@ export class PhaserCouple {
     else layer.setVisible(false);
    });
    drawExpression(a.effects,p,now,reduced);
+   if(p.boombox){
+    const g=a.effects, y=p.pose==='sit'?-6:-12;
+    g.fillStyle(0x342d38).fillRect(5,y,16,9).fillRect(9,y-3,7,3);
+    g.fillStyle(0xc9a780).fillRect(6,y+1,14,6);
+    g.fillStyle(0x494253).fillRect(7,y+2,4,4).fillRect(15,y+2,4,4);
+    if(p.pose==='sit'&&current.every(actor=>actor.pose==='sit')&&!this.boxReady){
+     this.boxReady=true;window.dispatchEvent(new Event('boombox-seated'));
+    }
+   }
+   if(!this.state.boombox)this.boxReady=false;
    if(this.state.angryMode&&person==='mehezad'&&p.pose==='sit'){
     const g=a.effects;
     g.fillStyle(0xa99583).fillRect(9,-33,1,20);
