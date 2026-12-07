@@ -59,6 +59,7 @@ export class PhaserCouple {
  private actors:Record<Person,ReturnType<typeof actor>>;
  private supportingHands:Phaser.GameObjects.Graphics;
  private cat:Phaser.GameObjects.Image;
+ private kitten:Phaser.GameObjects.Image;
  private boxReady=false;
  private timeline=new CharacterTimeline();
  private outfits:Record<Person,string[]>={labib:[],mehezad:[]};
@@ -72,6 +73,7 @@ export class PhaserCouple {
  constructor(private scene:Phaser.Scene){
   this.supportingHands=scene.add.graphics();
   this.cat=scene.add.image(0,0,'shontu',0).setOrigin(.5,49/56).setScale(.85);
+  this.kitten=scene.add.image(0,0,'kitten',0).setOrigin(.5,30/36).setScale(.5);
   const tex=scene.textures.get('couple');
   for(const [name,f] of Object.entries(atlas.frames))tex.add(name,0,f.x,f.y,f.w,f.h);
   this.actors={labib:actor(scene,'labib'),mehezad:actor(scene,'mehezad')};
@@ -110,6 +112,8 @@ export class PhaserCouple {
   const current=this.timeline.sample(this.state,now,reduced,this.refresh);
   this.refresh=false;
   const cat=this.timeline.cat(now,reduced);
+  const kitten=this.timeline.kitten(now,reduced);
+  this.kitten.setPosition(Math.round(kitten.x),Math.round(kitten.y)).setDepth(kitten.depth).setFlipX(kitten.flip).setFrame(kitten.cell);
   this.supportingHands.clear().setDepth(cat.depth+.1);
   this.cat.setVisible(true).setPosition(Math.round(cat.x-cat.lift*.3),Math.round(cat.y-cat.lift)).setDepth(cat.depth)
    .setFrame(catFrames.indexOf(cat.art)*16+directions.indexOf(cat.direction)*4+cat.frame);

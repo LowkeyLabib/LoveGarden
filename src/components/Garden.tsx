@@ -12,6 +12,7 @@ import { PixelSprite } from '../garden/PixelSprite';
 import {wardrobeLayers} from '../garden/characterFrames';
 import {useCharacters} from '../garden/useCharacters';
 import catFrames from '../garden/shontuFrames.json';
+import {kittenArt} from '../garden/kitten';
 import {CharacterSprite} from '../garden/CharacterSprite';
 import {DecorationLights,PondLife,SceneryLife,MushroomFireflies} from '../garden/DecorationDetails';
 import {connectGardenCamera} from '../garden/camera';
@@ -27,7 +28,7 @@ export default function Garden({chime,phaser=false,state,now,onSpot,onSeed,onGif
  const onEngineError=useCallback(()=>setEngineFailed(true),[]);
  const canvas=phaser&&!engineFailed;
  const bridge=useRef<ViewBridge>({}).current;
- const {poses:characters,cat}=useCharacters(state,now,!canvas);
+ const {poses:characters,cat,kitten}=useCharacters(state,now,!canvas);
  const wardrobes=useMemo(()=>wardrobeLayers(state.fashion),[state.fashion]);
  const ref=useRef<SVGSVGElement>(null);
  const camera=useRef<ReturnType<typeof connectGardenCamera>>(null);
@@ -101,6 +102,10 @@ export default function Garden({chime,phaser=false,state,now,onSpot,onSeed,onGif
  }
  for(const gift of state.gifts){const p=hidingPlaces[gift.location];if(!p||gift.claimed_at)continue;objects.push({key:gift.id,...p,node:<g transform={`translate(${p.x} ${p.y})`}><g {...objectProps(`Discover ${gift.kind} ${p.name.toLowerCase()}`,()=>onGift(gift))}><rect className="gift-focus" x="-19" y="-38" width="38" height="45" rx="2"/></g>{!canvas&&<PixelSprite name={`gift-${gift.kind}`}/>}<path className="bloom-spark" d="M18-32v6m-3-3h6" stroke="#fff1ad" strokeWidth="2"/></g>});}
  for(const decoration of state.decorations){const p=decorSlots[decoration.slot];if(p&&(!canvas||decoration.catalog_id==='koi-pond'))objects.push({key:decoration.inventory_id,...p,node:<g data-decoration={decoration.catalog_id} data-slot={decoration.slot} transform={`translate(${p.x} ${p.y})`}>{!canvas&&<PixelSprite name={decoration.catalog_id}/>}{decoration.catalog_id==='koi-pond'&&<PondLife/>}</g>});}
+ if(!canvas&&kitten){
+  const {x,y,depth,cell,flip}=kitten;
+  objects.push({key:'kitten',x,y:depth,node:<g pointerEvents="none" transform={`translate(${x} ${y}) scale(${flip?-.5:.5} .5)`}><svg x={-20} y={-30} width={40} height={36} viewBox={`${cell%8*40} ${Math.floor(cell/8)*36} 40 36`} overflow="hidden"><image href="/art/kitten.png" width={320} height={kittenArt.length*36}/></svg></g>});
+ }
  if(!canvas&&cat){
   const row=catFrames.indexOf(cat.art),col=['se','sw','ne','nw'].indexOf(cat.direction)*4+cat.frame;
   objects.push({key:'shontu',x:cat.x,y:cat.depth,node:<g pointerEvents="none" transform={`translate(${cat.x-cat.lift*.3} ${cat.y-cat.lift}) scale(.85)`}><svg x={-24} y={-49} width={48} height={56} viewBox={`${col*48} ${row*56} 48 56`} overflow="hidden"><image href="/art/shontu.png" width={768} height={catFrames.length*56}/></svg></g>});

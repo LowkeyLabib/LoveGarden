@@ -1,4 +1,6 @@
 import {Shontu,type HumanCatPose} from './shontu.ts';
+import {Kitten} from './kitten.ts';
+import {CatHouse} from './catHouse.ts';
 import {LittleMoments,type MomentPose} from './littleMoments.ts';
 import {clockState} from '../lib/clock.mjs';
 import type {GardenState,Seed} from '../lib/types';
@@ -158,6 +160,8 @@ export class CharacterDirector{
  private nextSmokeAt=0;
  private smokeBlock:number|null=null;
  readonly cat=new Shontu();
+ readonly kitten=new Kitten();
+ private catHouse=new CatHouse();
  private restSites:{x:number;y:number}[]=[];
  private moments=new LittleMoments();
  private scene:SmokingScene|null=null;
@@ -172,6 +176,7 @@ export class CharacterDirector{
 
  pause(){
   this.cat.cancel();
+  this.kitten.cancel();this.catHouse.reset();
   if(this.moments.active)this.moments.cancel(this.lastNow??0);
   if(this.scene)this.nextSmokeAt=(this.lastNow??0)+smokingCooldown;
   this.scene=null;
@@ -317,6 +322,15 @@ export class CharacterDirector{
   return {};
  }
  update(state:GardenState,now:number,elapsed:number,reduced=false):CharacterPose[]{
+  const pair=this.updatePeople(state,now,elapsed,reduced);
+  if(!reduced&&!this.catHouse.has('kitten')){
+   const free=!state.angryMode&&!state.boombox&&!this.scene&&!this.moments.active&&!this.cat.reserved&&
+    !this.actors.some(a=>a.job||a.queue.length);
+   this.kitten.step(now,Math.max(0,Math.min(elapsed,.2)),this.map,pair,this.cat,free);
+  }
+  return pair;
+ }
+ private updatePeople(state:GardenState,now:number,elapsed:number,reduced:boolean):CharacterPose[]{
   if(elapsed>1||this.lastNow!==null&&Math.abs(now-this.lastNow-elapsed*1000)>5000)this.pause();
   this.lastNow=now;
   const seconds=Math.min(.2,Math.max(0,elapsed));
@@ -330,9 +344,15 @@ export class CharacterDirector{
   if(layoutChanged||this.storm!==state.angryMode){
    if(this.moments.active)this.moments.cancel(now);
    this.cat.cancel();
+   this.kitten.cancel();
+   this.catHouse.reset(state.decorations.flatMap(d=>d.catalog_id==='cat-house'&&decorSlots[d.slot]?[decorSlots[d.slot]]:[]));
    this.restSites=state.decorations.flatMap(d=>decorSlots[d.slot]?[decorSlots[d.slot]]:[]);
    const stormChanged=this.storm!==state.angryMode;
    this.storm=state.angryMode;this.map=new WalkingMap(state.decorations);
+   if(!this.map.canWalk(this.kitten.point)){
+    const exit=this.map.path(this.kitten.point,{u:5.5,v:6.5})?.find(p=>this.map.canWalk(p));
+    if(exit)this.kitten.point=exit;
+   }
    if(!this.storm&&!this.map.canWalk(this.cat.point)){
     const exit=this.map.path(this.cat.point,{u:5.5,v:7.5})?.find(p=>this.map.canWalk(p));
     if(exit)this.cat.point=exit;
@@ -360,6 +380,12 @@ export class CharacterDirector{
   const social=visiting||phase>=80;
   const a=this.labib,b=this.mehezad;
   const visible=this.actors;
+  if(!reduced){
+   const wasNapping=this.catHouse.has('adult');
+   this.catHouse.step(now,seconds,this.map,this.cat,this.kitten);
+   if(wasNapping&&!this.catHouse.has('adult')&&!this.storm)
+    this.cat.begin('wander',now,this.map,this.actors,'labib');
+  }
   if(state.boombox){
    const bench=inverse(this.bench.x,this.bench.y);
    const seat=(actor:Actor,offset:number)=>this.walk(actor,{target:{u:bench.u+offset,v:bench.v+1.5},seat:inverse(this.bench.x+offset*18,this.bench.y+3),goal:'bench-boombox',rest:'sit'},seconds,now);
@@ -403,7 +429,7 @@ export class CharacterDirector{
    this.resetTrail();
   }
   const wasReserved=this.cat.reserved;
-  if(!this.storm)this.cat.step(now,seconds,this.map,this.actors,!busy&&!shared&&(wasReserved||phase>=16&&!social),!clockState(now,state.epoch).day,shared?.moment?.kind,this.restSites);
+  if(!this.storm&&!this.catHouse.has('adult'))this.cat.step(now,seconds,this.map,this.actors,!busy&&!shared&&(wasReserved||phase>=16&&!social),!clockState(now,state.epoch).day,shared?.moment?.kind,this.restSites);
   if(wasReserved!==this.cat.reserved){
    for(const actor of this.actors){actor.goal='';actor.route=[];}
    this.resetTrail();

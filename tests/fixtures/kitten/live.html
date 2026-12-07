@@ -1,0 +1,13 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LoveGarden · Cat house in the garden</title>
+<style>*{box-sizing:border-box}body{background:#f5f1e6;color:#354334;font:16px system-ui;margin:0}header{padding:12px}a{color:inherit}#garden{width:100%;height:75vh;overflow:hidden}canvas{image-rendering:pixelated}</style>
+<header><a href="./garden.html">Back to the designs</a> · Both cats visit the house during this local garden session.</header><div id="garden"></div>
+<script type="module">
+import {mountGarden} from '/src/migration/scene.ts';
+import {decorSlots} from '/src/garden/world.ts';
+const host=document.querySelector('#garden'),s=decorSlots[13],now=Date.now();
+const state={seeds:[],gifts:[],decorations:[{inventory_id:'preview',slot:13,catalog_id:'cat-house'}],catalog:[],inventory:[],transactions:[],fashion:{equipped:[],variants:[]},balance:0,role:'GUEST',epoch:now-240000,angryMode:false,rainbowMode:false,noDataMode:false};
+const view=()=>({x:s.x,y:s.y-8,width:host.clientWidth,height:host.clientHeight,zoom:Math.max(1,Math.min(3,host.clientWidth/250))});
+const game=mountGarden(host,()=>({state,now}),view,()=>{host.textContent='The garden artwork could not load.';});
+const resize=new ResizeObserver(()=>game.scene.setView(view()));resize.observe(host);
+window.addEventListener('pagehide',()=>{resize.disconnect();game.destroy();},{once:true});
+</script></html>

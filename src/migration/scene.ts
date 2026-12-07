@@ -37,6 +37,8 @@ export class GardenScene extends Phaser.Scene {
   this.load.image('objects','/art/phaser-objects.png');
   for(const person of ['labib','mehezad'])this.load.spritesheet('moment/'+person,'/art/moments/'+person+'.png',{frameWidth:48,frameHeight:56});
   this.load.spritesheet('shontu','/art/shontu.png',{frameWidth:48,frameHeight:56});
+  this.load.spritesheet('kitten','/art/kitten.png',{frameWidth:40,frameHeight:36});
+  this.load.image('cat-house','/art/cat-house.png');
   this.load.image('couple','/art/characters.png');
   this.load.image('rainbow','/art/rainbow.png');
  }
@@ -100,14 +102,16 @@ export class GardenScene extends Phaser.Scene {
   this.rainbow?.setVisible(state.rainbowMode);
   const keep=new Set<string>();
   for(const p of worldObjects(state,now)){
-   if(!Object.hasOwn(atlas.frames,p.name))continue;
+   const house=p.name==='cat-house';
+   if(!house&&!Object.hasOwn(atlas.frames,p.name))continue;
    keep.add(p.key);
    let image=this.placed.get(p.key);
-   if(image&&(image.frame.name!==p.name||image.x!==p.x||image.y!==p.y)){
+   if(image&&((house?image.texture.key:image.frame.name)!==p.name||image.x!==p.x||image.y!==p.y)){
     this.removePlaced(p.key,image);image=undefined;
    }
    if(!image){
-    image=this.sprite(p.name as FrameName,p.x,p.y,p.depth);
+    image=house?this.add.image(p.x,p.y,'cat-house').setOrigin(40/84,51/80).setDepth(p.depth):
+     this.sprite(p.name as FrameName,p.x,p.y,p.depth);
     this.placed.set(p.key,image);
     this.lantern(image,p.name);
    }

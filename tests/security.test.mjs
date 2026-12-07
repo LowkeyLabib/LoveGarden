@@ -267,10 +267,10 @@ test('PostgreSQL permissions, private storage, atomic rewards and purchases',asy
   const exposed=await one("select count(*)::int n from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.prosecdef");assert.equal(exposed.n,0);
  });
  await t.test('expanded decoration purchases and aquatic flowers reuse secure placement and rewards',async()=>{
-  const products=(await db.query("select name,price from public.store_catalog where placement_size>0 order by price")).rows;
+  const products=(await db.query("select name,price from public.store_catalog where placement_size>0 order by price,id")).rows;
   assert.deepEqual(products.map(p=>[p.name,p.price]),[
    ['Birdhouse',40],['Heart Stepping Stones',50],['Glowing Mushrooms',60],['Flower Cart',80],
-   ['Picnic Spot',150],['Garden Swing',180],['Koi Pond',250],['Cherry Blossom Tree',300],
+   ['Picnic Spot',150],['Cat House',180],['Garden Swing',180],['Koi Pond',250],['Cherry Blossom Tree',300],
    ['Rose Heart Arch',400],['Romantic Gazebo',550],['Moonlit Bridge',650],['Fairy Cottage',750],
   ]);
   const mapped=(await db.query('select id,x,y,pond_slot from public.planting_spots where id>=15 order by id')).rows;
@@ -316,6 +316,16 @@ test('PostgreSQL permissions, private storage, atomic rewards and purchases',asy
   const next=crypto.randomUUID();await plant(1000+16*3,'moon-lily',next);
   await db.query('select public.remove_seed($1)',[next]);
   await plant(1000+16*3,'white-water-lily');
+ });
+ await t.test('cat house costs 180 LP once per request and needs a medium clearing',async()=>{
+  const house=crypto.randomUUID();
+  await as(gardener);await assert.rejects(()=>db.query("select public.purchase('cat-house',$1)",[house]),/caretaker/);
+  await as(caretaker);
+  const before=(await one('select balance from public.wallets')).balance;
+  for(let i=0;i<2;i++)await db.query("select public.purchase('cat-house',$1)",[house]);
+  assert.equal((await one('select balance from public.wallets')).balance,before-180);
+  await assert.rejects(()=>db.query('select public.place_decoration($1,24)',[house]),/larger clearing/);
+  for(const slot of [11,12,null])await db.query('select public.place_decoration($1,$2)',[house,slot]);
  });
  await db.close();
 });

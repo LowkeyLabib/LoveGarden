@@ -29,6 +29,7 @@ const decorationSizes: Record<string,number> = {
  'flower-cart':1,
  'picnic-spot':2,
  'garden-swing':2,
+ 'cat-house':2,
  'koi-pond':2,
  'cherry-blossom-tree':2,
  'rose-heart-arch':3,

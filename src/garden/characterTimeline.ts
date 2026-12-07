@@ -1,10 +1,18 @@
-import {CharacterDirector,type CharacterPose} from './characters';
+import {CharacterDirector,directionTo,type CharacterPose} from './characters';
 import type {GardenState} from '../lib/types';
 
 export const characterStepMs=80;
 export class CharacterTimeline {
  private director=new CharacterDirector();
- cat(now:number,reduced:boolean){return this.director.cat.frame(now,reduced);}
+ cat(now:number,reduced:boolean){
+  const frame=this.director.cat.frame(now,reduced);
+  if(!reduced&&this.director.kitten.reaction){
+   frame.art=this.director.kitten.reaction;
+   frame.direction=directionTo(this.director.cat.point,this.director.kitten.point);
+  }
+  return frame;
+ }
+ kitten(now:number,reduced:boolean){return this.director.kitten.frame(now,reduced);}
  private tick:number|null=null;
  previous:CharacterPose[]=[];
  current:CharacterPose[]=[];

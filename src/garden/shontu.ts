@@ -18,13 +18,13 @@ export const butterflies=scenery.filter(s=>s.name==='butterfly-small');
 const shelters=scenery.filter(s=>['oak','willow','bench','bush','cherry'].includes(s.name));
 const length:Record<Activity,[number,number]>={nap:[60,180],wander:[12,26],groom:[6,13],hunt:[8,14],zoom:[4,8],
  pet:[5,12],lift:[8,20],carry:[10,18],lap:[30,90],cuddle:[12,28],rub:[6,12],couple:[7,13]};
-function route(map:WalkingMap,from:Point,to:Point){
+export function route(map:WalkingMap,from:Point,to:Point){
  if(!map.canWalk(to))return null;
  if(map.canTravel(from,to))return [to];
  const path=map.path(from,to);
  return path&&map.canTravel(path.at(-1)??from,to)?[...path,to]:null;
 }
-function advance(actor:{point:Point;direction:Direction},path:Point[],budget:number,map:WalkingMap){
+export function advance(actor:{point:Point;direction:Direction},path:Point[],budget:number,map:WalkingMap){
  while(path.length&&budget>0){
   const goal=path[0],a=screen(actor.point),b=screen(goal),d=gap(a,b);
   if(d<.05){path.shift();continue;}
