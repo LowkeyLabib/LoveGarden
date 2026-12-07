@@ -141,6 +141,11 @@ export class PhaserCouple {
     g.fillStyle(0x342d38).fillRect(5,y,16,9).fillRect(9,y-3,7,3);
     g.fillStyle(0xc9a780).fillRect(6,y+1,14,6);
     g.fillStyle(0x494253).fillRect(7,y+2,4,4).fillRect(15,y+2,4,4);
+    if(this.state.musicPlaying){
+     const rise=reduced?4:Math.floor(now/150)%12;
+     g.fillStyle(0xffe5a7,1-rise/20).fillRect(21,y-3-rise,3,2).fillRect(23,y-7-rise,1,5).fillRect(24,y-7-rise,2,1);
+     g.fillStyle(0xf5a8ae).fillRect(12,y+2,2,reduced?2:1+Math.floor(now/190)%3);
+    }
     if(p.pose==='sit'&&current.every(actor=>actor.pose==='sit')&&!this.boxReady){
      this.boxReady=true;window.dispatchEvent(new Event('boombox-seated'));
     }

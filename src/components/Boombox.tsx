@@ -1,65 +1,48 @@
 import {useEffect,useRef,useState} from 'react';
 import Modal from './Modal';
-import {rpc} from '../lib/api';
+import {rpc,supabase} from '../lib/api';
 
+export type Song={path:string;title:string};
 export function BoomboxForm({close,notify}:{close:()=>void;notify:(s:string)=>void}){
- const [link,setLink]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ const [file,setFile]=useState<File|null>(null),[title,setTitle]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
  async function save(){
+  if(!file||!supabase||busy)return;
   setError('');setBusy(true);
   try{
-   const url=new URL(link.trim());
-   const host=url.hostname.replace(/^(www\.|m\.)/,'');
-   const id=host==='youtu.be'?url.pathname.slice(1):host==='youtube.com'?(url.searchParams.get('v')||url.pathname.match(/^\/(?:shorts|embed|live)\/([^/]+)$/)?.[1]):null;
-   if(!id||!/^[-\w]{11}$/.test(id))throw Error('Enter a YouTube video link.');
-   await rpc('queue_boombox',{p_video:id});notify('Your song is ready for Mehezad’s next sign-in.');close();
-  }catch(e){setError(e instanceof Error?e.message:'Could not save the song. Please try again.');}finally{setBusy(false);}
+   if(!/\.mp3$/i.test(file.name)||file.size>25*1024*1024||!file.size)throw Error('Choose an MP3 up to 25 MB.');
+   const path=crypto.randomUUID()+'.mp3';
+   const upload=await supabase.storage.from('dedications').upload(path,file,{contentType:'audio/mpeg'});
+   if(upload.error)throw upload.error;
+   await rpc('queue_mp3',{p_path:path,p_title:title.trim()});
+   notify('Your song is ready for Mehezad’s next sign-in.');close();
+  }catch(e){setError(e instanceof Error?e.message:'Upload failed. Please try again.');}finally{setBusy(false);}
  }
- return <Modal title="A song for Mehezad" subtitle="Choose one song for her next sign-in. A new choice replaces the waiting song." onClose={close}><form onSubmit={e=>{e.preventDefault();void save();}}><label>YouTube link<input type="url" required value={link} onChange={e=>setLink(e.target.value)}/></label>{error&&<p role="alert">{error}</p>}<button className="primary" disabled={busy}>Leave a song</button></form></Modal>;
+ return <Modal title="A song for Mehezad" subtitle="Leave an MP3 for her next sign-in. A new song replaces the waiting one." onClose={()=>{if(!busy)close();}}><form onSubmit={e=>{e.preventDefault();void save();}}><label>MP3 file · up to 25 MB<input type="file" accept=".mp3,audio/mpeg" required disabled={busy} onChange={e=>{const f=e.target.files?.[0]??null;setFile(f);setTitle(f?.name.replace(/\.mp3$/i,'').slice(0,120)??'');}}/></label><label>Song name<input required maxLength={120} value={title} disabled={busy} onChange={e=>setTitle(e.target.value)}/></label>{error&&<p role="alert">{error}</p>}<button className="primary" disabled={busy||!file||!title.trim()}>{busy?'Uploading…':'Leave a song'}</button></form></Modal>;
 }
 
-type Player={setVolume:(volume:number)=>void;playVideo:()=>void;destroy:()=>void};
-type Options={videoId:string;playerVars:Record<string,string|number>;events:{onReady:(e:{target:Player})=>void;onStateChange:(e:{data:number})=>void;onError:()=>void}};
-type Youtube={Player:new(el:HTMLElement,options:Options)=>Player};
-const yt=window as Window&{YT?:Youtube;onYouTubeIframeAPIReady?:()=>void};
-let api:Promise<Youtube>|undefined;
-function loadPlayer(){
- if(yt.YT?.Player)return Promise.resolve(yt.YT);
- return api??=new Promise<Youtube>((resolve,reject)=>{
-  const script=document.createElement('script');
-  script.src='https://www.youtube.com/iframe_api';
-  yt.onYouTubeIframeAPIReady=()=>{if(yt.YT)resolve(yt.YT);};
-  script.onerror=()=>{api=undefined;script.remove();reject(Error());};
-  document.head.appendChild(script);
- });
-}
-export function BoomboxPlayer({video,close}:{video:string;close:()=>void}){
- const [seated,setSeated]=useState(false),[error,setError]=useState(false);
- const host=useRef<HTMLDivElement>(null),finish=useRef(close);
- finish.current=close;
+export function BoomboxPlayer({song,close,onPlaying}:{song:Song;close:()=>void;onPlaying:(v:boolean)=>void}){
+ const [banner,setBanner]=useState(false),[blocked,setBlocked]=useState(false);
+ const finish=useRef(close);finish.current=close;
+ const audio=useRef<HTMLAudioElement|null>(null);
  useEffect(()=>{
-  const arrive=()=>setSeated(true);
-  window.addEventListener('boombox-seated',arrive);
-  const fallback=setTimeout(arrive,45000);
-  return ()=>{clearTimeout(fallback);window.removeEventListener('boombox-seated',arrive);};
- },[]);
- useEffect(()=>{
-  if(!seated||!host.current)return;
-  let active=true,player:Player|undefined;
-  const element=document.createElement('iframe');
-  element.title='Labib’s boombox dedication';
-  element.referrerPolicy='strict-origin-when-cross-origin';
-  element.allow='autoplay; encrypted-media';
-  element.src='https://www.youtube.com/embed/'+encodeURIComponent(video)+'?enablejsapi=1&playsinline=1&origin='+encodeURIComponent(location.origin);
-  host.current.appendChild(element);
-  void loadPlayer().then(YT=>{
+  let active=true,started=false,bannerTimer=0;
+  const player=new Audio();audio.current=player;player.volume=.3;
+  player.onplaying=()=>{onPlaying(true);setBlocked(false);setBanner(true);clearTimeout(bannerTimer);bannerTimer=window.setTimeout(()=>setBanner(false),5000);};
+  player.onended=player.onerror=()=>finish.current();
+  player.onpause=()=>onPlaying(false);
+  async function start(){
+   if(started||!supabase)return;
+   started=true;
+   const {data,error}=await supabase.storage.from('dedications').createSignedUrl(song.path,7200);
    if(!active)return;
-   player=new YT.Player(element,{videoId:video,playerVars:{playsinline:1,origin:location.origin,rel:0},events:{
-    onReady:({target})=>{if(active){target.setVolume(30);target.playVideo();}},
-    onStateChange:({data})=>{if(active&&data===0)finish.current();},
-    onError:()=>{if(active)setError(true);}
-   }});
-  }).catch(()=>{if(active)setError(true);});
-  return ()=>{active=false;player?.destroy();element.remove();};
- },[seated,video]);
- return seated?<aside aria-label="Labib’s boombox" style={{position:'fixed',bottom:12,right:12,zIndex:8,background:'#fff4df',padding:8,borderRadius:10,maxWidth:'94vw'}}><div>Labib’s song for you <button aria-label="Close boombox" onClick={close}>×</button></div>{error&&<p>Playback unavailable. <button onClick={close}>Return to garden music</button></p>}<div className="boombox-video" ref={host}/></aside>:null;
+   if(error||!data){finish.current();return;}
+   player.src=data.signedUrl;
+   try{await player.play();}catch{if(active)setBlocked(true);}
+  }
+  window.addEventListener('boombox-seated',start);
+  const timer=setTimeout(start,45000);
+  return ()=>{active=false;clearTimeout(timer);clearTimeout(bannerTimer);window.removeEventListener('boombox-seated',start);player.onended=player.onerror=player.onplaying=player.onpause=null;player.pause();player.removeAttribute('src');player.load();audio.current=null;onPlaying(false);};
+ },[song,onPlaying]);
+ if(blocked)return <button className="toast" aria-label={'Play '+song.title} onClick={()=>void audio.current?.play().catch(()=>finish.current())}>{song.title} ▷</button>;
+ return banner?<div className="toast" role="status">{song.title}</div>:null;
 }
