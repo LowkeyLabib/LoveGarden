@@ -54,12 +54,15 @@ export default function App(){
   const connection=()=>{setOnline(navigator.onLine);if(navigator.onLine)void refresh();};
   document.addEventListener('visibilitychange',returnToGarden);window.addEventListener('online',connection);window.addEventListener('offline',connection);
   let debounce:ReturnType<typeof setTimeout>,authTimer:ReturnType<typeof setTimeout>;
+  let activeUser:string|null=null;
   const auth=supabase?.auth.onAuthStateChange((event,session)=>{
    setSignedIn(!!session);
-   if(event==='SIGNED_OUT'||event==='SIGNED_IN'){
+   const user=session?.user.id??null;
+   if(event==='SIGNED_OUT'||(event==='SIGNED_IN'&&user!==activeUser)){
     authGeneration.current++;generation.current++;setMemory(null);setSelectedSeed(null);setRemoval(null);setCompose(null);setPlacing(null);setCollectionTab('memories');
     setState(s=>({...s,role:'GUEST',inventory:[],transactions:[],balance:0}));
    }
+   activeUser=user;
    clearTimeout(authTimer);authTimer=setTimeout(()=>void refresh(),0);
   });
   const changed=()=>{clearTimeout(debounce);debounce=setTimeout(()=>void refresh(),200);};

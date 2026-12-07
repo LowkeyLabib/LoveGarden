@@ -9,15 +9,15 @@ export function BoomboxForm({close,notify}:{close:()=>void;notify:(s:string)=>vo
   if(!file||!supabase||busy)return;
   setError('');setBusy(true);
   try{
-   if(!/\.mp3$/i.test(file.name)||file.size>25*1024*1024||!file.size)throw Error('Choose an MP3 up to 25 MB.');
+   if((!/\.mp3$/i.test(file.name)&&!/^audio\/(mpeg|mp3|x-mp3)$/i.test(file.type))||file.size>25*1024*1024||!file.size)throw Error('Choose an MP3 up to 25 MB.');
    const path=crypto.randomUUID()+'.mp3';
-   const upload=await supabase.storage.from('dedications').upload(path,file,{contentType:'audio/mpeg'});
+   const upload=await supabase.storage.from('dedications').upload(path,await file.arrayBuffer(),{contentType:'audio/mpeg'});
    if(upload.error)throw upload.error;
    await rpc('queue_mp3',{p_path:path,p_title:title.trim()});
    notify('Your song is ready for Mehezad’s next sign-in.');close();
   }catch(e){setError(e instanceof Error?e.message:'Upload failed. Please try again.');}finally{setBusy(false);}
  }
- return <Modal title="A song for Mehezad" subtitle="Leave an MP3 for her next sign-in. A new song replaces the waiting one." onClose={()=>{if(!busy)close();}}><form onSubmit={e=>{e.preventDefault();void save();}}><label>MP3 file · up to 25 MB<input type="file" accept=".mp3,audio/mpeg" required disabled={busy} onChange={e=>{const f=e.target.files?.[0]??null;setFile(f);setTitle(f?.name.replace(/\.mp3$/i,'').slice(0,120)??'');}}/></label><label>Song name<input required maxLength={120} value={title} disabled={busy} onChange={e=>setTitle(e.target.value)}/></label>{error&&<p role="alert">{error}</p>}<button className="primary" disabled={busy||!file||!title.trim()}>{busy?'Uploading…':'Leave a song'}</button></form></Modal>;
+ return <Modal title="A song for Mehezad" subtitle="Leave an MP3 for her next sign-in. A new song replaces the waiting one." onClose={()=>{if(!busy)close();}}><form onSubmit={e=>{e.preventDefault();void save();}}><label>MP3 file · up to 25 MB<input type="file" accept="audio/*,.mp3" required disabled={busy} onChange={e=>{const f=e.target.files?.[0]??null;setFile(f);setTitle(f?.name.replace(/\.mp3$/i,'').slice(0,120)??'');}}/></label><label>Song name<input required maxLength={120} value={title} disabled={busy} onChange={e=>setTitle(e.target.value)}/></label>{error&&<p role="alert">{error}</p>}<button className="primary" disabled={busy||!file||!title.trim()}>{busy?'Uploading…':'Leave a song'}</button></form></Modal>;
 }
 
 export function BoomboxPlayer({song,close,onPlaying}:{song:Song;close:()=>void;onPlaying:(v:boolean)=>void}){
