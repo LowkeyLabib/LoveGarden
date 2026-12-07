@@ -7,7 +7,7 @@ import frames from '../../../src/garden/characters.json';
 import catRows from '../../../src/garden/shontuFrames.json';
 import {contactCell} from '../../../src/garden/momentArt';
 const designs=['Moss cottage','Rose awning','Moon nook'];
-const paths=['/art/cat-house.png','./house-1.png','./house-2.png'];
+const paths=['./house-0.png','./house-1.png','/art/cat-house.png'];
 const scenes=['A shared nap','Labib carries the kitten','Playing with Shontu','Garden zoomies','Mehezad pets the kitten','Sitting with everyone','Grooming and resting'];
 const caption=document.querySelector('#caption')!,select=document.querySelector('select')!;
 const canvas=document.querySelector('canvas')!,g=canvas.getContext('2d')!;
@@ -15,7 +15,7 @@ const load=(url:string)=>new Promise<HTMLImageElement>((ok,fail)=>{const img=new
 const [grass,small,big,people,labib,mehezad,...houses]=await Promise.all(['/art/phaser-meadow.png','/art/kitten.png','/art/shontu.png','/art/characters.png','/art/moments/labib.png','/art/moments/mehezad.png',...paths].map(load));
 const site=decorSlots[11],map=new WalkingMap([{slot:11,catalog_id:'cat-house',inventory_id:'preview'}]);
 const xy=(x:number,y:number)=>groundPoint(site.x+x,site.y+y);
-let roof=0,scene=0,now=1000,elapsed=0,kitty:Kitten,cat:Shontu,home:CatHouse;
+let roof=2,scene=0,now=1000,elapsed=0,kitty:Kitten,cat:Shontu,home:CatHouse;
 function reset(index:number){
  scene=index;select.selectedIndex=index;elapsed=0;now=1000;
  kitty=new Kitten();cat=new Shontu();home=new CatHouse();
@@ -32,7 +32,7 @@ function reset(index:number){
 for(const [i,name] of designs.entries()){
  const b=document.createElement('button'),label=document.createElement('strong');
  const im=houses[i];im.alt='';label.textContent=String.fromCharCode(65+i)+' · '+name;b.append(im,label);
- document.querySelector('#houses')!.append(b);b.setAttribute('aria-pressed',String(i===0));
+ document.querySelector('#houses')!.append(b);b.setAttribute('aria-pressed',String(i===roof));
  b.onclick=()=>{roof=i;document.querySelectorAll('button').forEach((el,n)=>el.setAttribute('aria-pressed',String(n===i)));reset(0);paint(0);};
 }
 for(const name of scenes)select.add(new Option(name));

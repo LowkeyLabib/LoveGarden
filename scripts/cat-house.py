@@ -1,4 +1,4 @@
-"""Two sleeping pads on a cedar deck. B and C are local design studies."""
+"""Two sleeping pads on a cedar deck. A and B are local design studies."""
 from pathlib import Path
 from PIL import Image, ImageDraw
 
@@ -70,6 +70,6 @@ for style, palette in enumerate([
             y=35-(x-22)//5
             stroke([(x,y),(x,y+4)],bark)
             d.rectangle((x-1,y+4,x+1,y+6),fill=shine)
-    target=root/('public/art/cat-house.png' if style==0 else
+    target=root/('public/art/cat-house.png' if style==2 else
                  f'tests/fixtures/kitten/house-{style}.png')
     im.save(target)
