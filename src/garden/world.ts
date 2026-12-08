@@ -6,7 +6,11 @@ export const groundPoint=(x:number,y:number)=>({u:((x-320)/16+(y-64)/8)/2,v:((y-
 const originalBeds=Array.from({length:15},(_,id)=>({u:7+(id%5)*2,v:6+Math.floor(id/5)*2}));
 const newBeds=[{u:5,v:-6},{u:23,v:5},{u:6,v:21},{u:-7,v:1}].flatMap(({u,v})=>
  Array.from({length:6},(_,i)=>({u:u+(i%3)*2,v:v+Math.floor(i/3)*2})));
-export const spots=[...originalBeds,...newBeds].map(({u,v},id)=>({id,u,v,...iso(u,v)}));
+export const spots=originalBeds.map(({u,v},id)=>({id,u,v,...iso(u,v)}));
+export const retiredSpots=newBeds.map(({u,v},i)=>({id:spots.length+i,u,v,...iso(u,v)}));
+export function visibleLandSpots(occupied:ReadonlyMap<number,unknown>){
+ return [...spots,...retiredSpots.filter(spot=>occupied.has(spot.id))];
+}
 export const hidingPlaces=[
  {...iso(2,6),name:'By the willow'}, {...iso(16,15),name:'Behind the hydrangeas'},
  {...iso(5.8,11.7),name:'Beside the pond'}, {...iso(18,4),name:'Under the wishing tree'},
@@ -21,7 +25,13 @@ const newBays=[
  [24,12,3],[26,17,2],[26,23,3],[19,23,3],[14,24,2],[1,23,3],
  [-5,23,3],[-6,18,2],[-7,14,1],[-8,7,1],[-3,-2,1],[18,-2,1],
 ];
-export const decorSlots=[...originalBays,...newBays].map(([u,v,capacity=0])=>({u,v,capacity,...iso(u,v)}));
+const outerClearings=[[7,-5,3],[25,6,3],[8,22,3],[-5,2,3]];
+const firstClearing=originalBays.length+newBays.length;
+export function clearingBlocked(slot:number,occupied:ReadonlyMap<number,unknown>){
+ const group=slot-firstClearing;
+ return group>=0&&group<outerClearings.length&&retiredSpots.slice(group*6,group*6+6).some(p=>occupied.has(p.id));
+}
+export const decorSlots=[...originalBays,...newBays,...outerClearings].map(([u,v,capacity=0])=>({u,v,capacity,...iso(u,v)}));
 const decorationSizes: Record<string,number> = {
  'garden-birdhouse':1,
  'heart-stepping-stones':1,
@@ -60,7 +70,7 @@ export const availablePondSpots=(decorations:readonly {slot:number;catalog_id:st
  const ponds=new Set(decorations.filter(d=>d.catalog_id==='koi-pond').map(d=>d.slot));
  return pondSpots.filter(spot=>spot.pondSlot===null||ponds.has(spot.pondSlot));
 };
-export const spotById=new Map<number,(typeof spots)[number]|WaterSpot>([...spots,...pondSpots].map(spot=>[spot.id,spot]));
+export const spotById=new Map<number,(typeof spots)[number]|WaterSpot>([...spots,...retiredSpots,...pondSpots].map(spot=>[spot.id,spot]));
 export const pondRadius=(u:number,v:number)=>{
  const original=Math.hypot((u-3.1)/2.25,(v-11.2)/2.9);
  const west=Math.hypot((u+1.7)/5.8,(v-11.15)/3.35);

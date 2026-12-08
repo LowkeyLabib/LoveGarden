@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 import { daylightTotal, EPOCH } from '../src/lib/clock.mjs';
-import {decorSlots, pondSpots, spots} from '../src/garden/world.ts';
+import {decorSlots, pondSpots, retiredSpots} from '../src/garden/world.ts';
 const gardener='10000000-0000-0000-0000-000000000001',caretaker='10000000-0000-0000-0000-000000000002',stranger='10000000-0000-0000-0000-000000000003';
 const flower='20000000-0000-0000-0000-000000000001',gift='30000000-0000-0000-0000-000000000001',purchase='40000000-0000-0000-0000-000000000001';
 test('PostgreSQL permissions, private storage, atomic rewards and purchases',async t=>{
@@ -274,7 +274,7 @@ test('PostgreSQL permissions, private storage, atomic rewards and purchases',asy
    ['Rose Heart Arch',400],['Romantic Gazebo',550],['Moonlit Bridge',650],['Fairy Cottage',750],
   ]);
   const mapped=(await db.query('select id,x,y,pond_slot from public.planting_spots where id>=15 order by id')).rows;
-  assert.deepEqual(mapped,[...spots.slice(15),...pondSpots].map(p=>({id:p.id,x:p.x,y:p.y,pond_slot:p.pondSlot??null})));
+  assert.deepEqual(mapped,[...retiredSpots,...pondSpots].map(p=>({id:p.id,x:p.x,y:p.y,pond_slot:p.pondSlot??null})));
   assert.deepEqual((await db.query('select capacity from public.decoration_slots order by id')).rows.map(r=>r.capacity),decorSlots.map(s=>s.capacity));
   const pond=crypto.randomUUID(),lily=crypto.randomUUID(),bay=11,pondPlot=1000+bay*3;
   const plant=(spot,type,id=crypto.randomUUID())=>db.query("select public.plant_seed($1,$2,$3,'Pond memory',null,null,'')",[id,spot,type]);
@@ -284,7 +284,8 @@ test('PostgreSQL permissions, private storage, atomic rewards and purchases',asy
   await as(gardener);
   await assert.rejects(()=>db.query("select public.purchase('koi-pond',$1)",[pond]),/caretaker/);
   await assert.rejects(()=>plant(pondPlot,'pink-water-lily'),/needs a placed Koi Pond/);
-  await assert.rejects(()=>plant(15,'pink-water-lily'),/different planting habitat/);
+  await assert.rejects(()=>plant(12,'pink-water-lily'),/different planting habitat/);
+  await assert.rejects(()=>plant(15,'rose'),/central garden/);
   await assert.rejects(()=>plant(100,'sunflower'),/different planting habitat/);
   await as(caretaker);
   await assert.rejects(()=>plant(100,'moon-lily'),/gardener/);
@@ -295,7 +296,7 @@ test('PostgreSQL permissions, private storage, atomic rewards and purchases',asy
   await place(bay);
   await as(gardener);
   await assert.rejects(()=>place(16),/caretaker/);
-  for(const [i,type] of ['tulip','sunflower','lavender','peony','forget-me-not','jasmine'].entries())await plant(i+15,type);
+  for(const [i,type] of ['tulip','sunflower','lavender','peony','forget-me-not','jasmine'].entries())await plant(i+5,type);
   await plant(100,'pink-water-lily');await plant(101,'white-water-lily');await plant(102,'moon-lily');
   await plant(pondPlot,'pink-water-lily',lily);
   await assert.rejects(()=>plant(pondPlot,'white-water-lily'),/already holds/);
@@ -325,7 +326,18 @@ test('PostgreSQL permissions, private storage, atomic rewards and purchases',asy
   for(let i=0;i<2;i++)await db.query("select public.purchase('cat-house',$1)",[house]);
   assert.equal((await one('select balance from public.wallets')).balance,before-180);
   await assert.rejects(()=>db.query('select public.place_decoration($1,24)',[house]),/larger clearing/);
-  for(const slot of [11,12,null])await db.query('select public.place_decoration($1,$2)',[house,slot]);
+  // Recreate a pre-migration flower in this isolated database.
+  await db.exec('reset role');
+  await db.exec("alter table public.seeds disable trigger retire_outer_plot");
+  const legacy=crypto.randomUUID();
+  await db.query("insert into public.seeds(id,spot,flower_type) values($1,15,'rose')",[legacy]);
+  await db.exec("alter table public.seeds enable trigger retire_outer_plot");
+  await as(caretaker);
+  await db.query('select public.place_decoration($1,11)',[house]);
+  await assert.rejects(()=>db.query('select public.place_decoration($1,28)',[house]),/still has a flower/);
+  assert.equal((await one('select slot from public.decorations where inventory_id=$1',[house])).slot,11);
+  await as(gardener);await db.query('select public.remove_seed($1)',[legacy]);await as(caretaker);
+  for(const slot of [11,28,29,30,31,null])await db.query('select public.place_decoration($1,$2)',[house,slot]);
  });
  await db.close();
 });

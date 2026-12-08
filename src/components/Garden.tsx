@@ -1,3 +1,5 @@
+import Modal from './Modal';
+import art from '../garden/atlas.json';
 import WishStar from './WishStar';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
@@ -16,14 +18,14 @@ import {kittenArt} from '../garden/kitten';
 import {CharacterSprite} from '../garden/CharacterSprite';
 import {DecorationLights,PondLife,SceneryLife,MushroomFireflies} from '../garden/DecorationDetails';
 import {connectGardenCamera} from '../garden/camera';
-import { iso, spots, hidingPlaces, decorSlots, scenery, gardenBounds, availablePondSpots, spotById, fitsDecorationBay } from '../garden/world';
+import { iso, spots, hidingPlaces, decorSlots, scenery, gardenBounds, availablePondSpots, spotById, fitsDecorationBay, visibleLandSpots, clearingBlocked } from '../garden/world';
 export { spots, hidingPlaces, decorSlots } from '../garden/world';
 
-type Props={chime:()=>void;phaser?:boolean;state:GardenState;now:number;onSpot:(n:number)=>void;onSeed:(s:Seed)=>void;onGift:(g:Gift)=>void;onPlace:(slot:number)=>void;placing:string|null};
+type Props={chime:()=>void;phaser?:boolean;state:GardenState;now:number;onSpot:(n:number)=>void;onSeed:(s:Seed)=>void;onGift:(g:Gift)=>void;onPlace:(slot:number)=>void;onMove:(id:string)=>void;placing:string|null};
 type Effect={id:string;x:number;y:number;kind:'water'|'bloom'|'gift'};
 const diamond='0,-15 29,0 0,15 -29,0';
 const cameraHintKey='lovegarden.camera-hint-dismissed';
-export default function Garden({chime,phaser=false,state,now,onSpot,onSeed,onGift,onPlace,placing}:Props){
+export default function Garden({chime,phaser=false,state,now,onSpot,onSeed,onGift,onPlace,onMove,placing}:Props){
  const [engineFailed,setEngineFailed]=useState(false);
  const onEngineError=useCallback(()=>setEngineFailed(true),[]);
  const canvas=phaser&&!engineFailed;
@@ -63,9 +65,13 @@ export default function Garden({chime,phaser=false,state,now,onSpot,onSeed,onGif
  const lighting=previewLight?Number(previewLight==='night'):state.rainbowMode?0:cycle.night;
  const placingItem=state.inventory.find(item=>item.id===placing);
  const placingSize=state.catalog.find(item=>item.id===placingItem?.catalog_id)?.placement_size??0;
- const occupiedBays=new Set(state.decorations.filter(d=>d.inventory_id!==placing).map(d=>d.slot));
+ const [inspectedId,setInspectedId]=useState<string|null>(null);
+ const owned=new Set(state.role==='CARETAKER'?state.inventory.map(item=>item.id):[]);
+ const inspected=state.decorations.find(d=>d.inventory_id===inspectedId&&owned.has(d.inventory_id));
+ const occupiedBays=new Set(state.decorations.map(d=>d.slot));
  const waterSpots=useMemo(()=>availablePondSpots(state.decorations),[state.decorations]);
  const activeSeeds=useMemo(()=>new Map(state.seeds.filter(seed=>isActiveFlower(seed,now)).map(seed=>[seed.spot,seed])),[state.seeds,now]);
+ const pondOccupied=inspected?.catalog_id==='koi-pond'&&waterSpots.some(s=>s.pondSlot===inspected.slot&&activeSeeds.has(s.id));
  // Feedback observes public state transitions; rewards and growth remain authoritative.
  useEffect(()=>{
   const next=new Map<string,{watered:boolean;bloom:boolean;claimed:boolean}>(), additions:Effect[]=[];
@@ -74,9 +80,9 @@ export default function Garden({chime,phaser=false,state,now,onSpot,onSeed,onGif
   previous.current=next;if(additions.length)setEffects(e=>[...e,...additions]);
  },[state.seeds,state.gifts,state.epoch,now]);
  useEffect(()=>{if(!effects.length)return;const timeout=window.setTimeout(()=>setEffects([]),1500);return()=>window.clearTimeout(timeout);},[effects]);
- const objectProps=(label:string,action:()=>void)=>({role:'button',tabIndex:0,'aria-label':label,className:'world-object',onClick:action,onKeyDown:(e:KeyboardEvent)=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();action();}}});
+ const objectProps=(label:string,action:()=>void,placement=false)=>placing&&!placement?{}:({role:'button',tabIndex:0,'aria-label':label,className:'world-object',onClick:action,onKeyDown:(e:KeyboardEvent)=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();action();}}});
  const objects:{key:string;y:number;x:number;node:ReactNode}[]=canvas?[]:scenery.map((s,i)=>({key:`scene-${i}`,x:s.x,y:s.y,node:<g className={s.name==='butterfly-small'?'garden-butterfly':undefined} style={{animationDelay:`${-i*.37}s`}}><PixelSprite {...s}/></g>}));
- for(const spot of spots){const seed=activeSeeds.get(spot.id);const value=seed?growth(seed.watered_at,now,state.epoch):0;const stage=!seed?.watered_at?0:value===1?3:value<.33?1:2;const status=!seed?.watered_at?'needs water':stage===3?'in bloom':stage===1?'sprouting':'budding';
+ for(const spot of visibleLandSpots(activeSeeds)){const seed=activeSeeds.get(spot.id);const value=seed?growth(seed.watered_at,now,state.epoch):0;const stage=!seed?.watered_at?0:value===1?3:value<.33?1:2;const status=!seed?.watered_at?'needs water':stage===3?'in bloom':stage===1?'sprouting':'budding';
   objects.push({key:`plot-${spot.id}`,x:spot.x,y:spot.y,node:<g transform={`translate(${spot.x} ${spot.y})`}><g {...objectProps(seed?`Plot ${spot.id+1}: ${seed.flower_type}, ${status}`:`Empty plot ${spot.id+1}${state.role==='GARDENER'?', plant a memory':''}`,()=>seed?onSeed(seed):onSpot(spot.id))}>
    <polygon points={diamond} className="plot-focus"/>{seed&&<rect x="-16" y="-38" width="32" height="42" fill="transparent"/>}</g>
    {seed?<>{!canvas&&<PixelSprite name={`flower-${seed.flower_type}-${stage}`}/>}{stage===3&&!seed.opened_at&&<path className="bloom-spark" d="M17-33v6m-3-3h6" stroke="#fff1ad" strokeWidth="2"/>}{!seed.watered_at&&state.role==='CARETAKER'&&<path d="m13-18 3-5 3 5v3h-6Z" fill="#bcf0ee" stroke="#38677e"/>}</>:!canvas&&<PixelSprite name="marker" x={16} y={-1}/>}
@@ -127,6 +133,14 @@ export default function Garden({chime,phaser=false,state,now,onSpot,onSeed,onGif
   <g transform={`translate(${iso(-2.8,11).x} ${iso(-2.8,11).y})`}><PondLife main/></g>
   <g pointerEvents="none" opacity={.8-lighting*.5}>{[[2.3,10],[3.2,11.5],[4.4,11.5],[3,12.4]].map(([u,v],i)=>{const p=iso(u,v);return <g key={i} transform={`translate(${p.x} ${p.y})`}><path className="pond-glimmer" d="M-6 0h4m3 1h6m-2 2h3" fill="none" stroke="#d2e6ce" strokeWidth="1" style={{animationDelay:`${-i*1.3}s`}}/></g>;})}</g>
   {spots.map(p=><PixelSprite key={p.id} name="plot" x={p.x} y={p.y}/>)}</>}
+  {!placing&&state.decorations.filter(d=>owned.has(d.inventory_id)&&decorSlots[d.slot]).sort((a,b)=>decorSlots[a.slot].y-decorSlots[b.slot].y).map(d=>{
+   const p=decorSlots[d.slot],f=d.catalog_id==='cat-house'?{anchorX:40,anchorY:51,w:84,h:80}:art.frames[d.catalog_id as keyof typeof art.frames];
+   if(!p||!f)return null;
+   const name=state.catalog.find(c=>c.id===d.catalog_id)?.name??d.catalog_id;
+   return <g key={d.inventory_id} transform={`translate(${p.x} ${p.y})`} {...objectProps(`Manage ${name}`,()=>setInspectedId(d.inventory_id))}>
+    <rect className="decoration-hit" x={-f.anchorX+2} y={-f.anchorY+2} width={f.w-4} height={f.h-4} rx={5}/>
+    <title>{name}</title></g>;
+  })}
   {objects.map(o=><g key={o.key}>{o.node}</g>)}
   {!canvas&&<><rect className="dusk-veil" x="-1000" y="-1000" width="3000" height="3000" fill="#f3bc9b" opacity={cycle.day?Math.sin(lighting*Math.PI)*.14:0} pointerEvents="none"/>
   <rect className="night-veil" x="-1000" y="-1000" width="3000" height="3000" fill="#25334f" opacity={lighting*.46} pointerEvents="none"/></>}
@@ -138,7 +152,7 @@ export default function Garden({chime,phaser=false,state,now,onSpot,onSeed,onGif
   </g>
   {!canvas&&<g opacity={lighting} pointerEvents="none">{lamps.map((p,i)=><g key={i}><circle cx={p.x+11} cy={p.y-32} r="29" fill="url(#lamp-light)"/><rect x={p.x+7} y={p.y-35} width="8" height="10" fill="#ffe6a1" className="pixel-glow"/></g>)}{cottages.map((p,i)=><g key={i} transform={`translate(${p.x} ${p.y})`}><circle cx="14" cy="-20" r="16" fill="url(#lamp-light)"/></g>)}{Array.from({length:12},(_,i)=><rect key={i} className="pixel-firefly" x={165+i*27} y={183+(i*37)%130} width="2" height="2" fill="#fff1ab" style={{animationDelay:`${-i*.7}s`}}/>)}</g>}
   <g opacity={1-lighting*.75} pointerEvents="none">{[[569,160],[583,179],[555,170],[351,317],[371,320]].map(([x,y],i)=><g key={i} transform={`translate(${x} ${y})`}><path className="garden-petal" d="M0 0h3v1h-1v2H0Z" fill="#f6c6d0" style={{animationDelay:`${-i*3.3}s`}}/></g>)}</g>
-  {placingItem&&decorSlots.map((p,i)=>!occupiedBays.has(i)&&fitsDecorationBay(p.capacity,placingItem.catalog_id,placingSize)&&<g key={i} transform={`translate(${p.x} ${p.y})`} {...objectProps(`Place decoration in slot ${i+1}`,()=>onPlace(i))}><polygon points={diamond} className="placement-target"/><text className="slot-number" textAnchor="middle" y="4">{i+1}</text></g>)}
+  {placingItem&&decorSlots.map((p,i)=>!occupiedBays.has(i)&&!clearingBlocked(i,activeSeeds)&&fitsDecorationBay(p.capacity,placingItem.catalog_id,placingSize)&&<g key={i} transform={`translate(${p.x} ${p.y})`} {...objectProps(`Place decoration in slot ${i+1}`,()=>onPlace(i),true)}><polygon points={diamond} className="placement-target"/><text className="slot-number" textAnchor="middle" y="4">{i+1}</text></g>)}
   <g pointerEvents="none">{effects.map((effect,i)=><g key={`${effect.id}-${i}`} transform={`translate(${effect.x} ${effect.y-20})`}><g className="world-feedback">{[-12,-5,2,9,16].map((x,n)=><rect key={x} x={x} y={-n%3*5} width="3" height={effect.kind==='water'?6:3} fill={effect.kind==='water'?'#b9f2f2':'#ffe6a0'}/>)}<text textAnchor="middle" y="-18">{effect.kind==='water'?'Watered':effect.kind==='bloom'?'In bloom!':'Discovered!'}</text></g></g>)}</g>
  {!canvas&&state.angryMode&&<StormScene terrain={false}/>}
  </>
@@ -146,7 +160,11 @@ export default function Garden({chime,phaser=false,state,now,onSpot,onSeed,onGif
  {canvas&&awake&&!cycle.day&&!state.angryMode&&!state.rainbowMode&&!state.noDataMode&&<WishStar key={state.role} bridge={bridge} player={state.role==="GARDENER"||state.role==="CARETAKER"} chime={chime}/>}
  <div className="camera-controls"><button aria-label="Zoom in" onClick={()=>camera.current?.zoom(1.2)}><Icon name="plus"/></button><button aria-label="Zoom out" onClick={()=>camera.current?.zoom(1/1.2)}><Icon name="minus"/></button><button className="camera-reset" onClick={()=>camera.current?.reset()}><Icon name="reset" size={17}/><span>Reset View</span></button></div>
  {showCameraHint&&!state.angryMode&&!placing&&<div className="camera-hint"><span>Drag to explore • Scroll to zoom</span><span>Drag to explore • Pinch to zoom</span></div>}
- {(state.angryMode||placing)&&<div className="world-caption">{state.angryMode?'A quiet moment in the rain.':'Choose a numbered diamond'}</div>}
+ {(state.angryMode||placing)&&<div className="world-caption">{placing?'Choose a numbered diamond':'A quiet moment in the rain.'}</div>}
+ {inspected&&!placing&&<Modal title={state.catalog.find(c=>c.id===inspected.catalog_id)?.name??'Decoration'} onClose={()=>setInspectedId(null)}>
+   {pondOccupied?<p>Let the lilies finish blooming and clear the pond before moving it.</p>:<p>Choose an empty clearing for this decoration.</p>}
+   <button className="primary full" disabled={pondOccupied} onClick={()=>{setInspectedId(null);onMove(inspected.inventory_id);}}>Move decoration</button>
+  </Modal>}
  </div>;
 }
 

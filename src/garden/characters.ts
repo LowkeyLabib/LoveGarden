@@ -4,8 +4,8 @@ import {CatHouse} from './catHouse.ts';
 import {LittleMoments,type MomentPose} from './littleMoments.ts';
 import {clockState} from '../lib/clock.mjs';
 import type {GardenState,Seed} from '../lib/types';
-import {iso,groundPoint,scenery,decorSlots,grid,pondRadius,spots,decorationRadius,spotById} from './world.ts';
-import {isActiveFlower} from '../lib/flowers.ts';
+import {iso,groundPoint,scenery,decorSlots,grid,pondRadius,spots,retiredSpots,decorationRadius,spotById} from './world.ts';
+import {isActiveFlower,flowerExpiresAt} from '../lib/flowers.ts';
 export type Person='labib'|'mehezad';
 export type Pose='idle'|'walk'|'sit'|'plant'|'water'|'sad'|'smoke';
 export type Direction='se'|'sw'|'ne'|'nw';
@@ -25,7 +25,9 @@ export class WalkingMap{
  private obstacles:{point:Point;radius:number}[];
  private storm:boolean;
  private walkableCells=new Map<string,boolean>();
- constructor(decorations:GardenState['decorations'],storm=false){
+ private beds:typeof spots;
+ constructor(decorations:GardenState['decorations'],storm=false,outerMask=0){
+  this.beds=outerMask?[...spots,...retiredSpots.filter((_,i)=>outerMask&(1<<i))]:spots;
   this.storm=storm;
   this.obstacles=[...scenery.filter(s=>/oak|pine|willow|cherry|cottage|sign|bench|bush|hydrangea|rock/.test(s.name)).map(s=>({point:inverse(s.x,s.y),radius:size(s.name)})),...decorations.flatMap(d=>{const p=decorSlots[d.slot];return p?[{point:p,radius:decorationRadius(d.catalog_id)||size(d.catalog_id)}]:[];})];
  }
@@ -33,7 +35,7 @@ export class WalkingMap{
   if(p.u<walkBounds.minU||p.u>walkBounds.maxU||p.v<walkBounds.minV||p.v>walkBounds.maxV)return false;
   if(this.storm)return true;
   if(pondRadius(p.u,p.v)<1.11)return false;
-  if(spots.some(spot=>Math.abs(p.u-spot.u)<.8&&Math.abs(p.v-spot.v)<.8))return false;
+  if(this.beds.some(spot=>Math.abs(p.u-spot.u)<.8&&Math.abs(p.v-spot.v)<.8))return false;
   return !this.obstacles.some(o=>Math.abs(p.u-o.point.u)<o.radius&&Math.abs(p.v-o.point.v)<o.radius);
  }
  canTravel(from:Point,to:Point){
@@ -170,6 +172,8 @@ export class CharacterDirector{
  private decorations:GardenState['decorations']|null=null;
  private storm=false;
  private map=new WalkingMap([]);
+ private outerMask=0;
+ private nextOuterExpiry=Infinity;
  private boxStage:"house"|"bench"="house";
  private rainSmokeAt=0;
  private bench=scenery.find(s=>s.name==='bench')!;
@@ -341,14 +345,25 @@ export class CharacterDirector{
    previousDecorations.length!==state.decorations.length||state.decorations.some(next=>
     !previousDecorations.some(old=>old.slot===next.slot&&old.catalog_id===next.catalog_id&&old.inventory_id===next.inventory_id)));
   this.decorations=state.decorations;
-  if(layoutChanged||this.storm!==state.angryMode){
+  let bedsChanged=false;
+  if(this.seeds!==state.seeds||now>=this.nextOuterExpiry){
+   let mask=0;this.nextOuterExpiry=Infinity;
+   for(const seed of state.seeds){
+    const index=seed.spot-spots.length;
+    if(index<0||index>=retiredSpots.length||!isActiveFlower(seed,now))continue;
+    mask|=1<<index;
+    if(seed.opened_at)this.nextOuterExpiry=Math.min(this.nextOuterExpiry,flowerExpiresAt(seed)!);
+   }
+   bedsChanged=mask!==this.outerMask;this.outerMask=mask;
+  }
+  if(layoutChanged||bedsChanged||this.storm!==state.angryMode){
    if(this.moments.active)this.moments.cancel(now);
    this.cat.cancel();
    this.kitten.cancel();
    this.catHouse.reset(state.decorations.flatMap(d=>d.catalog_id==='cat-house'&&decorSlots[d.slot]?[decorSlots[d.slot]]:[]));
    this.restSites=state.decorations.flatMap(d=>decorSlots[d.slot]?[decorSlots[d.slot]]:[]);
    const stormChanged=this.storm!==state.angryMode;
-   this.storm=state.angryMode;this.map=new WalkingMap(state.decorations);
+   this.storm=state.angryMode;this.map=new WalkingMap(state.decorations,false,this.outerMask);
    if(!this.map.canWalk(this.kitten.point)){
     const exit=this.map.path(this.kitten.point,{u:5.5,v:6.5})?.find(p=>this.map.canWalk(p));
     if(exit)this.kitten.point=exit;

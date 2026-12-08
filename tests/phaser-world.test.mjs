@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {worldObjects} from '../src/migration/worldObjects.ts';
-import {spots,decorSlots,availablePondSpots,hidingPlaces} from '../src/garden/world.ts';
+import {spots,retiredSpots,clearingBlocked,decorSlots,availablePondSpots,hidingPlaces} from '../src/garden/world.ts';
 import {EPOCH} from '../src/lib/clock.mjs';
 
 test('Phaser uses saved slots, existing growth and pond occlusion',()=>{
@@ -16,4 +16,17 @@ test('Phaser uses saved slots, existing growth and pond occlusion',()=>{
  assert.equal(view.filter(p=>p.name==='marker').length,spots.length);
  assert.equal(view.find(p=>p.key==='gift-box').x,hidingPlaces[0].x);
  assert.ok(!worldObjects({...state,decorations:[]},EPOCH).some(p=>p.key===flower.key));
+});
+
+test('outer land renders grass until decorated, preserving already planted flowers',()=>{
+ const saved={id:'legacy',spot:15,flower_type:'rose',watered_at:null,opened_at:null};
+ const state={seeds:[saved],decorations:[],gifts:[],epoch:EPOCH};
+ const sprites=worldObjects(state,EPOCH);
+ assert.equal(spots.length,15);
+ assert.equal(retiredSpots.length,24);
+ assert.equal(sprites.filter(s=>s.name==='marker').length,15);
+ assert.equal(sprites.find(s=>s.key==='bed-15').name,'flower-rose-0');
+ assert.ok(clearingBlocked(28,new Map([[15,saved]])));
+ assert.equal(clearingBlocked(29,new Map([[15,saved]])),false);
+ assert.ok(!worldObjects({...state,seeds:[{...saved,removed_at:new Date(EPOCH).toISOString()}]},EPOCH).some(s=>s.key==='bed-15'));
 });

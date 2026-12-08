@@ -1,4 +1,4 @@
-import {availablePondSpots, decorSlots, hidingPlaces, spots} from '../garden/world.ts';
+import {availablePondSpots, decorSlots, hidingPlaces, visibleLandSpots} from '../garden/world.ts';
 import {growth} from '../lib/clock.mjs';
 import {isActiveFlower} from '../lib/flowers.ts';
 import type {GardenState} from '../lib/types';
@@ -8,7 +8,7 @@ export type WorldSprite = {key:string; name:string; x:number; y:number; depth:nu
 export function worldObjects(state:GardenState, now:number):WorldSprite[] {
  const objects:WorldSprite[]=[];
  const occupied=new Map(state.seeds.filter(seed=>isActiveFlower(seed,now)).map(seed=>[seed.spot,seed]));
- for(const spot of [...spots,...availablePondSpots(state.decorations)]){
+ for(const spot of [...visibleLandSpots(occupied),...availablePondSpots(state.decorations)]){
   const seed=occupied.get(spot.id);
   const water='pondSlot' in spot;
   const depth=water&&typeof spot.pondSlot==='number'?Math.max(spot.y,decorSlots[spot.pondSlot].y+1):spot.y;
