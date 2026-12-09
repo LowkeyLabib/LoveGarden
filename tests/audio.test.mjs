@@ -1,6 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {GardenAudio,parsePreferences} from '../src/audio/GardenAudio.ts';
+import {dedicationVolume} from '../src/audio/boomboxFade.ts';
+
+test('dedications ease in and out at 30 percent, including short clips and late metadata',()=>{
+ for(const [time,length,want] of [[0,10,0],[.4,10,.15],[5,10,.3],[9.4,10,.15],[10,10,0],
+  [0,1,0],[.5,1,.3],[.75,1,.15],[1,1,0],[.4,NaN,.15],[4,Infinity,.3]]){
+  assert.ok(Math.abs(dedicationVolume(time,length)-want)<1e-8);
+ }
+});
 
 const options={volume:.25,muted:false,sfx:false,night:false,visible:true,paused:false};
 const settle=()=>new Promise(resolve=>setImmediate(resolve));

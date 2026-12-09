@@ -13,7 +13,10 @@ export const emptyGarden:GardenState = {seeds:[],gifts:[],decorations:[],catalog
 async function rows(table:string) {
  const result:unknown[]=[];
  for(let offset=0;;offset+=1000){
-  const {data,error}=await supabase!.from(table).select('*').range(offset,offset+999);
+  let query=supabase!.from(table).select('*');
+  // These growing tables may span several pages. Keep page boundaries deterministic.
+  if(['seeds','garden_flowers','garden_gifts','gifts','point_transactions','inventory'].includes(table))query=query.order('id');
+  const {data,error}=await query.range(offset,offset+999);
   if(error) throw error;
   result.push(...data);
   if(data.length<1000) return result;
@@ -27,10 +30,40 @@ async function optionalRows(table:string){
   throw error;
  }
 }
-export async function loadGarden():Promise<GardenState>{
+export type GardenPart='seeds'|'gifts'|'decorations'|'wardrobe'|'clock'|'inventory'|'wallet'|'transactions';
+export type ReadScope={history:boolean;ledger:boolean;role:GardenState['role']};
+async function clockFields(){
+ const {data,error}=await supabase!.rpc('garden_clock');
+ if(error)throw error;
+ return {angryMode:!!data.angry_mode,rainbowMode:!!data.rainbow_mode,noDataMode:!!data.no_data_mode,
+  epoch:Date.parse(data.epoch),serverTime:Date.parse(data.server_time)};
+}
+export async function loadChanges(parts:GardenPart[],scope:ReadScope){
+ const updates:Partial<GardenState>={};
+ let equipped:GardenState['fashion']['equipped']|undefined;
+ if(supabase)await Promise.all(parts.map(async part=>{
+  switch(part){
+   case 'clock':Object.assign(updates,await clockFields());break;
+   case 'wardrobe':equipped=await optionalRows('character_wardrobe') as GardenState['fashion']['equipped'];break;
+   case 'seeds':updates.seeds=await rows(scope.history?'seeds':'garden_flowers') as GardenState['seeds'];break;
+   case 'gifts':updates.gifts=await rows(scope.history?'gifts':'garden_gifts') as GardenState['gifts'];break;
+   case 'decorations':updates.decorations=await rows('decorations') as GardenState['decorations'];break;
+   case 'inventory':updates.inventory=scope.role==='CARETAKER'?await rows('inventory') as GardenState['inventory']:[];break;
+   case 'transactions':updates.transactions=scope.ledger&&scope.role==='CARETAKER'?await rows('point_transactions') as GardenState['transactions']:[];break;
+   case 'wallet':{
+    if(scope.role!=='CARETAKER'){updates.balance=0;break;}
+    const {data,error}=await supabase!.from('wallets').select('balance').maybeSingle();
+    if(error)throw error;
+    updates.balance=data?.balance??0;break;
+   }
+  }
+ }));
+ return {updates,equipped};
+}
+export async function loadGarden(scope:ReadScope):Promise<GardenState>{
  if(!supabase) return {...emptyGarden,serverTime:Date.now()};
  const [seeds,gifts,decorations,store,variants,equipped,clock,profile] = await Promise.all([
- rows('seeds'),rows('gifts'),rows('decorations'),rows('store_catalog'),optionalRows('fashion_variants'),optionalRows('character_wardrobe'),supabase.rpc('garden_clock'),supabase.from('profiles').select('role').maybeSingle()
+ rows(scope.history?'seeds':'garden_flowers'),rows(scope.history?'gifts':'garden_gifts'),rows('decorations'),rows('store_catalog'),optionalRows('fashion_variants'),optionalRows('character_wardrobe'),supabase.rpc('garden_clock'),supabase.from('profiles').select('role').maybeSingle()
  ]);
  if(clock.error) throw clock.error;
  // Anonymous users have no profile-table privilege; that expected denial is not an app error.
@@ -38,7 +71,7 @@ export async function loadGarden():Promise<GardenState>{
  const role=profile.data?.role ?? 'GUEST';
  let inventory:unknown[]=[],transactions:unknown[]=[],balance=0;
  if(role==='CARETAKER'){
-  const [i,t,w]=await Promise.all([rows('inventory'),rows('point_transactions'),supabase.from('wallets').select('balance').maybeSingle()]);
+  const [i,t,w]=await Promise.all([rows('inventory'),scope.ledger?rows('point_transactions'):[],supabase.from('wallets').select('balance').maybeSingle()]);
   if(w.error) throw w.error;
   inventory=i;transactions=t;balance=w.data?.balance??0;
  }

@@ -21,11 +21,11 @@ import {connectGardenCamera} from '../garden/camera';
 import { iso, spots, hidingPlaces, decorSlots, scenery, gardenBounds, availablePondSpots, spotById, fitsDecorationBay, visibleLandSpots, clearingBlocked } from '../garden/world';
 export { spots, hidingPlaces, decorSlots } from '../garden/world';
 
-type Props={chime:()=>void;phaser?:boolean;state:GardenState;now:number;onSpot:(n:number)=>void;onSeed:(s:Seed)=>void;onGift:(g:Gift)=>void;onPlace:(slot:number)=>void;onMove:(id:string)=>void;placing:string|null};
+type Props={onCancelPlacement?:()=>void;chime:()=>void;phaser?:boolean;state:GardenState;now:number;onSpot:(n:number)=>void;onSeed:(s:Seed)=>void;onGift:(g:Gift)=>void;onPlace:(slot:number)=>void;onMove:(id:string)=>void;placing:string|null};
 type Effect={id:string;x:number;y:number;kind:'water'|'bloom'|'gift'};
 const diamond='0,-15 29,0 0,15 -29,0';
 const cameraHintKey='lovegarden.camera-hint-dismissed';
-export default function Garden({chime,phaser=false,state,now,onSpot,onSeed,onGift,onPlace,onMove,placing}:Props){
+export default function Garden({chime,phaser=false,state,now,onSpot,onSeed,onGift,onPlace,onMove,onCancelPlacement,placing}:Props){
  const [engineFailed,setEngineFailed]=useState(false);
  const onEngineError=useCallback(()=>setEngineFailed(true),[]);
  const canvas=phaser&&!engineFailed;
@@ -71,6 +71,8 @@ export default function Garden({chime,phaser=false,state,now,onSpot,onSeed,onGif
  const occupiedBays=new Set(state.decorations.map(d=>d.slot));
  const waterSpots=useMemo(()=>availablePondSpots(state.decorations),[state.decorations]);
  const activeSeeds=useMemo(()=>new Map(state.seeds.filter(seed=>isActiveFlower(seed,now)).map(seed=>[seed.spot,seed])),[state.seeds,now]);
+ const destinations=placingItem?decorSlots.map((point,slot)=>({point,slot})).filter(({point,slot})=>
+  !occupiedBays.has(slot)&&!clearingBlocked(slot,activeSeeds)&&fitsDecorationBay(point.capacity,placingItem.catalog_id,placingSize)):[];
  const pondOccupied=inspected?.catalog_id==='koi-pond'&&waterSpots.some(s=>s.pondSlot===inspected.slot&&activeSeeds.has(s.id));
  // Feedback observes public state transitions; rewards and growth remain authoritative.
  useEffect(()=>{
@@ -152,7 +154,7 @@ export default function Garden({chime,phaser=false,state,now,onSpot,onSeed,onGif
   </g>
   {!canvas&&<g opacity={lighting} pointerEvents="none">{lamps.map((p,i)=><g key={i}><circle cx={p.x+11} cy={p.y-32} r="29" fill="url(#lamp-light)"/><rect x={p.x+7} y={p.y-35} width="8" height="10" fill="#ffe6a1" className="pixel-glow"/></g>)}{cottages.map((p,i)=><g key={i} transform={`translate(${p.x} ${p.y})`}><circle cx="14" cy="-20" r="16" fill="url(#lamp-light)"/></g>)}{Array.from({length:12},(_,i)=><rect key={i} className="pixel-firefly" x={165+i*27} y={183+(i*37)%130} width="2" height="2" fill="#fff1ab" style={{animationDelay:`${-i*.7}s`}}/>)}</g>}
   <g opacity={1-lighting*.75} pointerEvents="none">{[[569,160],[583,179],[555,170],[351,317],[371,320]].map(([x,y],i)=><g key={i} transform={`translate(${x} ${y})`}><path className="garden-petal" d="M0 0h3v1h-1v2H0Z" fill="#f6c6d0" style={{animationDelay:`${-i*3.3}s`}}/></g>)}</g>
-  {placingItem&&decorSlots.map((p,i)=>!occupiedBays.has(i)&&!clearingBlocked(i,activeSeeds)&&fitsDecorationBay(p.capacity,placingItem.catalog_id,placingSize)&&<g key={i} transform={`translate(${p.x} ${p.y})`} {...objectProps(`Place decoration in slot ${i+1}`,()=>onPlace(i),true)}><polygon points={diamond} className="placement-target"/><text className="slot-number" textAnchor="middle" y="4">{i+1}</text></g>)}
+  {placingItem&&destinations.map(({point:p,slot:i})=><g key={i} transform={`translate(${p.x} ${p.y})`} {...objectProps(`Place decoration in slot ${i+1}`,()=>onPlace(i),true)}><polygon points={diamond} className="placement-target"/><text className="slot-number" textAnchor="middle" y="4">{i+1}</text></g>)}
   <g pointerEvents="none">{effects.map((effect,i)=><g key={`${effect.id}-${i}`} transform={`translate(${effect.x} ${effect.y-20})`}><g className="world-feedback">{[-12,-5,2,9,16].map((x,n)=><rect key={x} x={x} y={-n%3*5} width="3" height={effect.kind==='water'?6:3} fill={effect.kind==='water'?'#b9f2f2':'#ffe6a0'}/>)}<text textAnchor="middle" y="-18">{effect.kind==='water'?'Watered':effect.kind==='bloom'?'In bloom!':'Discovered!'}</text></g></g>)}</g>
  {!canvas&&state.angryMode&&<StormScene terrain={false}/>}
  </>
@@ -160,7 +162,7 @@ export default function Garden({chime,phaser=false,state,now,onSpot,onSeed,onGif
  {canvas&&awake&&!cycle.day&&!state.angryMode&&!state.rainbowMode&&!state.noDataMode&&<WishStar key={state.role} bridge={bridge} player={state.role==="GARDENER"||state.role==="CARETAKER"} chime={chime}/>}
  <div className="camera-controls"><button aria-label="Zoom in" onClick={()=>camera.current?.zoom(1.2)}><Icon name="plus"/></button><button aria-label="Zoom out" onClick={()=>camera.current?.zoom(1/1.2)}><Icon name="minus"/></button><button className="camera-reset" onClick={()=>camera.current?.reset()}><Icon name="reset" size={17}/><span>Reset View</span></button></div>
  {showCameraHint&&!state.angryMode&&!placing&&<div className="camera-hint"><span>Drag to explore • Scroll to zoom</span><span>Drag to explore • Pinch to zoom</span></div>}
- {(state.angryMode||placing)&&<div className="world-caption">{placing?'Choose a numbered diamond':'A quiet moment in the rain.'}</div>}
+ {placing?<div className="placement-toolbar"><span role="status">{destinations.length?'Choose a numbered diamond':'No compatible clearing is free.'}</span><button onClick={onCancelPlacement}>Cancel</button></div>:state.angryMode&&<div className="world-caption">A quiet moment in the rain.</div>}
  {inspected&&!placing&&<Modal title={state.catalog.find(c=>c.id===inspected.catalog_id)?.name??'Decoration'} onClose={()=>setInspectedId(null)}>
    {pondOccupied?<p>Let the lilies finish blooming and clear the pond before moving it.</p>:<p>Choose an empty clearing for this decoration.</p>}
    <button className="primary full" disabled={pondOccupied} onClick={()=>{setInspectedId(null);onMove(inspected.inventory_id);}}>Move decoration</button>

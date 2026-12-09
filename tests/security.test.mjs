@@ -11,6 +11,8 @@ test('PostgreSQL permissions, private storage, atomic rewards and purchases',asy
  // These are only platform fixtures. All app tables, policies and functions are the actual migration.
  await db.exec(`create role anon nologin; create role authenticated nologin;
  create schema auth; create table auth.users(id uuid primary key);
+ create table auth.sessions(id uuid primary key,user_id uuid not null,created_at timestamptz not null);
+ create function auth.jwt() returns jsonb language sql stable as $$select jsonb_build_object('session_id',nullif(current_setting('request.jwt.claim.session_id',true),''))$$;
  create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
  grant usage on schema public,auth to anon,authenticated; grant execute on function auth.uid() to anon,authenticated;
  create schema storage;
@@ -263,6 +265,9 @@ test('PostgreSQL permissions, private storage, atomic rewards and purchases',asy
   for(const elapsed of [-1_200_001,-900_000,-1,0,599_999,600_000,1_199_999,1_200_000,10_800_000]){
    const row=await one('select private.daylight($1) value',[new Date(EPOCH+elapsed).toISOString()]);assert.equal(Number(row.value)*1000,daylightTotal(EPOCH+elapsed));
   }
+ });
+ await t.test('public tables enforce RLS and public RPCs are security invokers',async()=>{
+  await db.exec('reset role');
   const rls=await one("select count(*)::int n from pg_tables where schemaname='public' and not rowsecurity");assert.equal(rls.n,0);
   const exposed=await one("select count(*)::int n from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.prosecdef");assert.equal(exposed.n,0);
  });
@@ -338,6 +343,40 @@ test('PostgreSQL permissions, private storage, atomic rewards and purchases',asy
   assert.equal((await one('select slot from public.decorations where inventory_id=$1',[house])).slot,11);
   await as(gardener);await db.query('select public.remove_seed($1)',[legacy]);await as(caretaker);
   for(const slot of [11,28,29,30,31,null])await db.query('select public.place_decoration($1,$2)',[house,slot]);
+ });
+ await t.test('dedications survive failed starts and can only be consumed by the reserving caretaker player',async()=>{
+  const session=crypto.randomUUID(),a=crypto.randomUUID(),b=crypto.randomUUID(),path=crypto.randomUUID()+'.mp3';
+  const reserve=async token=>(await one('select public.reserve_mp3($1) result',[token])).result;
+  const ack=(token,file)=>db.query('select public.ack_mp3($1,$2)',[token,file]);
+  await db.exec('reset role');
+  await db.query("insert into auth.sessions values($1,$2,now()-interval '1 minute')",[session,caretaker]);
+  await db.query("select set_config('request.jwt.claim.session_id',$1,false)",[session]);
+  await as(gardener);
+  await db.query("insert into storage.objects(bucket_id,name) values('dedications',$1)",[path]);
+  await db.query("select public.queue_mp3($1,'Our song')",[path]);
+  await db.query("select public.queue_boombox('abcdefghijk')");
+  await assert.rejects(()=>reserve(a),/caretaker/i);
+  await assert.rejects(()=>ack(a,path),/caretaker/i);
+  await assert.rejects(()=>db.query('select public.claim_boombox()'),/caretaker/i);
+  await as(caretaker);
+  await assert.rejects(()=>db.query("select public.queue_mp3($1,'Other song')",[path]),/gardener/i);
+  await assert.rejects(()=>db.query("select public.queue_boombox('abcdefghijk')"),/gardener/i);
+  assert.equal(await reserve(a),null);
+  await db.exec('reset role');
+  await db.query("update auth.sessions set created_at=clock_timestamp() where id=$1",[session]);
+  await as(caretaker);
+  assert.equal((await one('select public.claim_boombox() result')).result,'abcdefghijk');
+  assert.equal((await one('select public.claim_boombox() result')).result,null);
+  assert.equal((await reserve(a)).path,path);
+  assert.ok((await reserve(b)).retry_ms>0);
+  await ack(b,path);await ack(a,'wrong.mp3');
+  assert.equal((await reserve(a)).path,path);
+  await db.exec('reset role');await db.exec("update private.mp3_dedication set lease_until=now()-interval '1 second'");
+  await as(caretaker);assert.equal((await reserve(b)).path,path);
+  await ack(a,path);assert.equal((await reserve(b)).path,path);
+  await ack(b,path);await ack(b,path);assert.equal(await reserve(a),null);
+  await as(null,'anon');await assert.rejects(()=>reserve(a),/permission denied/);
+  await assert.rejects(()=>ack(a,path),/permission denied/);
  });
  await db.close();
 });

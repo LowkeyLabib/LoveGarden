@@ -1,4 +1,4 @@
-const publicTables = new Set(['seeds','gifts','decorations','store_catalog','fashion_catalog','fashion_variants','character_wardrobe','fashion_ownership','profiles']);
+const publicTables = new Set(['seeds','gifts','garden_flowers','garden_gifts','decorations','store_catalog','fashion_catalog','fashion_variants','character_wardrobe','fashion_ownership','profiles']);
 
 export function permitsPreviewRequest(path: string, method: string) {
  if (path === '/rest/v1/rpc/garden_clock') return method === 'POST';
