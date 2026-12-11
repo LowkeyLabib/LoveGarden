@@ -160,9 +160,9 @@ export default function Garden({chime,phaser=false,state,now,onSpot,onSeed,onGif
  </>
  </svg>
  {canvas&&awake&&!cycle.day&&!state.angryMode&&!state.rainbowMode&&!state.noDataMode&&<WishStar key={state.role} bridge={bridge} player={state.role==="GARDENER"||state.role==="CARETAKER"} chime={chime}/>}
- <div className="camera-controls"><button aria-label="Zoom in" onClick={()=>camera.current?.zoom(1.2)}><Icon name="plus"/></button><button aria-label="Zoom out" onClick={()=>camera.current?.zoom(1/1.2)}><Icon name="minus"/></button><button className="camera-reset" onClick={()=>camera.current?.reset()}><Icon name="reset" size={17}/><span>Reset View</span></button></div>
- {showCameraHint&&!state.angryMode&&!placing&&<div className="camera-hint"><span>Drag to explore • Scroll to zoom</span><span>Drag to explore • Pinch to zoom</span></div>}
- {placing?<div className="placement-toolbar"><span role="status">{destinations.length?'Choose a numbered diamond':'No compatible clearing is free.'}</span><button onClick={onCancelPlacement}>Cancel</button></div>:state.angryMode&&<div className="world-caption">A quiet moment in the rain.</div>}
+ <div className="hud hud-zoom"><button aria-label="Zoom out" title="Zoom out" onClick={()=>camera.current?.zoom(1/1.2)}><Icon name="minus" size={17}/></button><button aria-label="Reset view" title="Reset view" onClick={()=>camera.current?.reset()}><Icon name="reset" size={16}/></button><button aria-label="Zoom in" title="Zoom in" onClick={()=>camera.current?.zoom(1.2)}><Icon name="plus" size={17}/></button></div>
+ {showCameraHint&&!state.angryMode&&!placing&&<div className="hud hud-hint"><span>Drag to explore • Scroll to zoom</span><span>Drag to explore • Pinch to zoom</span></div>}
+ {placing&&<div className="hud hud-placement"><span role="status">{destinations.length?'Choose a numbered diamond':'No compatible clearing is free.'}</span><button onClick={onCancelPlacement}>Cancel</button></div>}
  {inspected&&!placing&&<Modal title={state.catalog.find(c=>c.id===inspected.catalog_id)?.name??'Decoration'} onClose={()=>setInspectedId(null)}>
    {pondOccupied?<p>Let the lilies finish blooming and clear the pond before moving it.</p>:<p>Choose an empty clearing for this decoration.</p>}
    <button className="primary full" disabled={pondOccupied} onClick={()=>{setInspectedId(null);onMove(inspected.inventory_id);}}>Move decoration</button>

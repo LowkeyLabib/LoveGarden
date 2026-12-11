@@ -1,0 +1,99 @@
+/* Petal layout: the garden is the main surface; navigation and controls stay small and sit at its edges. */
+.shell{
+ --petal-bg:#fff8fa;--petal-surface:#fffefe;--petal-ink:#382632;--petal-muted:#775d6c;--petal-accent:#a93866;
+ --petal-soft:#f9dfeb;--petal-line:#ead7e0;--petal-head:'Century Gothic','Trebuchet MS',sans-serif;--petal-body:'Trebuchet MS','Segoe UI',system-ui,sans-serif;
+ --mast:56px;--rail:84px;--gap:10px;
+ height:100svh;display:grid;grid-template-columns:var(--rail) minmax(0,1fr);grid-template-rows:var(--mast) minmax(0,1fr);
+ grid-template-areas:"mast mast" "rail stage";background:var(--petal-bg);color:var(--petal-ink);font-family:var(--petal-body);overflow:hidden;
+}
+.shell button{font:inherit;color:inherit}
+.shell button:focus-visible,.shell a:focus-visible{outline:3px solid #a8519a;outline-offset:2px}
+
+/* Header */
+.mast{grid-area:mast;display:flex;align-items:center;gap:14px;padding:0 20px;padding-top:env(safe-area-inset-top);background:var(--petal-surface);border-bottom:1px solid var(--petal-line)}
+.mast-brand{display:flex;align-items:center;gap:9px;color:var(--petal-accent);text-decoration:none}
+.rose-mark{width:30px;height:30px;flex:none}
+.mast-brand strong{font:700 22px var(--petal-head);letter-spacing:-1.4px;color:var(--petal-ink)}.mast-brand strong span{font-weight:400;color:var(--petal-accent)}
+.mast-sync{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--petal-muted)}
+.mast-sync>span{width:7px;height:7px;border-radius:50%;background:#d7a948}.mast-sync>span.offline{background:#c0566c}
+.mast-account{margin-left:auto;display:flex;align-items:center;gap:12px}
+.mast-points{display:flex;align-items:center;gap:6px;min-height:40px;padding:0 10px;border:0;border-radius:20px;background:none;font-size:13px;font-weight:700;cursor:pointer}
+.mast-points svg{color:var(--petal-accent)}.mast-points small{font-size:11px;font-weight:600;color:var(--petal-muted)}
+.mast-avatar{display:flex;align-items:center;gap:10px;min-height:44px;border:0;background:none;cursor:pointer;padding:0}
+.mast-avatar:disabled{cursor:default}.mast-name{font-weight:650;font-size:14px}
+.avatar{width:38px;height:38px;border-radius:50%;border:1px solid var(--petal-line);background:var(--petal-soft);display:grid;place-items:center;overflow:hidden;color:var(--petal-accent)}
+.avatar svg{width:100%;height:100%;image-rendering:pixelated}
+
+/* Navigation: a slim rail on wide screens, a tab bar on phones */
+.rail{grid-area:rail;display:flex;flex-direction:column;gap:4px;padding:10px 8px;background:var(--petal-surface);border-right:1px solid var(--petal-line)}
+.rail button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:58px;padding:8px 2px;border:0;border-radius:14px;background:none;color:var(--petal-muted);font-size:11px;cursor:pointer}
+.rail button:hover{background:#fcf0f5}
+.rail button[aria-current]{background:var(--petal-soft);color:var(--petal-accent);font-weight:700}
+
+/* The garden surface */
+.stage{grid-area:stage;position:relative;min-width:0;min-height:0;margin:var(--gap);border-radius:18px;overflow:hidden;border:1px solid var(--petal-line);isolation:isolate}
+
+/* Floating controls */
+.hud,.hud-icon{background:color-mix(in srgb,var(--petal-surface) 86%,transparent);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border:1px solid color-mix(in srgb,var(--petal-line) 85%,transparent);box-shadow:0 3px 14px #45213620;color:var(--petal-ink)}
+.hud{position:absolute;z-index:4;display:flex;align-items:center;border-radius:999px}
+.hud-clock{top:12px;left:12px;gap:8px;padding:6px 13px 6px 10px;cursor:pointer;text-align:left}
+.hud-clock>svg{color:var(--petal-accent)}
+.hud-clock>span{display:flex;flex-direction:column;font-size:12px;font-weight:650;line-height:1.15}
+.hud-clock small{font-size:10px;font-weight:500;color:var(--petal-muted);font-variant-numeric:tabular-nums}
+.hud-actions{position:absolute;z-index:4;top:12px;right:12px;display:flex;gap:6px}
+.hud-icon{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;padding:0;cursor:pointer;position:relative}
+.hud-icon:disabled{opacity:.45;cursor:default}
+.hud-icon.tools{color:var(--petal-accent)}
+.hud-icon.playing::after{content:'';position:absolute;top:6px;right:6px;width:7px;height:7px;border-radius:50%;background:var(--petal-accent)}
+.hud-status{left:12px;bottom:12px;gap:10px;padding:5px;border-radius:16px;max-width:min(460px,calc(100% - 170px))}
+.hud-status-art{width:36px;height:36px;flex:none;display:grid;place-items:center;border-radius:11px;background:var(--petal-soft);color:var(--petal-accent)}
+.hud-status-art svg{width:30px;height:34px}
+.hud-status-text{min-width:0;display:flex;flex-direction:column;padding-right:4px}
+.hud-status-text small{font-size:11px;font-weight:600;color:var(--petal-muted)}
+.hud-status-text strong{font:600 15px/1.2 var(--petal-head);letter-spacing:-.3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hud-primary{flex:none;display:flex;align-items:center;gap:7px;min-height:42px;padding:0 16px;border:0;border-radius:21px;background:var(--petal-accent);color:#fff!important;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap}
+.hud-primary:disabled{opacity:.6;cursor:default}
+.hud-zoom{right:12px;bottom:12px;padding:2px}
+.hud-zoom button{width:38px;height:38px;display:grid;place-items:center;border:0;border-radius:50%;background:none;cursor:pointer}
+.hud-zoom button:hover,.hud-icon:not(:disabled):hover,.mast-points:hover,.hud-clock:hover{filter:brightness(.95)}
+.hud-hint{left:50%;bottom:66px;transform:translateX(-50%);padding:7px 14px;font-size:12px;color:var(--petal-muted);pointer-events:none;white-space:nowrap}
+.hud-hint span+span{display:none}
+.hud-placement{top:12px;left:50%;transform:translateX(-50%);gap:8px;padding:4px 4px 4px 14px;font-size:13px;max-width:calc(100% - 24px)}
+.hud-placement button{min-height:40px;padding:0 14px;border:1px solid var(--petal-line);border-radius:20px;background:var(--petal-surface);cursor:pointer}
+
+/* Garden tools and mood sheets */
+.tool-list{display:grid;gap:8px}
+.tool-list button{display:flex;align-items:center;gap:12px;min-height:50px;padding:10px 14px;border:1px solid #e6dce0;border-radius:14px;background:#fffefe;text-align:left;cursor:pointer;font-weight:600}
+.tool-list button svg{color:#a93866;flex:none}
+.tool-list button small{margin-left:auto;font-weight:500;color:#8a7380;font-size:12px;text-align:right}
+.tool-list button[aria-pressed=true]{background:#f9dfeb;border-color:#a93866}
+.tool-list button:disabled{opacity:.5;cursor:default}
+
+/* Notices sit clear of the floating controls. */
+.toast{bottom:max(76px,env(safe-area-inset-bottom))}
+.connection-error,.update-banner{top:calc(var(--mast,56px) + 64px)}
+
+@media(max-width:760px){
+ .shell{--mast:52px;--gap:0px;grid-template-columns:minmax(0,1fr);grid-template-rows:calc(var(--mast) + env(safe-area-inset-top)) minmax(0,1fr) auto;grid-template-areas:"mast" "stage" "rail"}
+ .mast{padding-left:12px;padding-right:12px;gap:8px}
+ .mast-brand strong{font-size:20px}.rose-mark{width:26px;height:26px}
+ .mast-account{gap:6px}.mast-name{font-size:13px}.avatar{width:34px;height:34px}
+ .mast-sync{font-size:11px}
+ .rail{flex-direction:row;justify-content:space-around;padding:3px 4px calc(3px + env(safe-area-inset-bottom));border-right:0;border-top:1px solid var(--petal-line)}
+ .rail button{min-height:50px;min-width:64px;font-size:10.5px}
+ .stage{border:0;border-radius:0}
+ .hud-clock{top:10px;left:10px}
+ .hud-actions{top:10px;right:10px;flex-direction:column}
+ .hud-zoom{display:none}
+ .hud-status{left:10px;right:10px;bottom:10px;max-width:none}
+ .hud-status-text strong{font-size:14px}
+ .hud-primary{padding:0 13px}
+ .hud-hint{bottom:76px}.hud-hint span:first-child{display:none}.hud-hint span+span{display:inline}
+ .hud-placement{top:10px;max-width:calc(100% - 70px);left:10px;transform:none}
+ .toast{bottom:calc(140px + env(safe-area-inset-bottom))}
+ .connection-error,.update-banner{top:calc(var(--mast) + 60px)}
+}
+@media(max-width:380px){.mast-name,.mast-sync{display:none}}
+@media(max-height:520px) and (orientation:landscape){
+ .shell{--mast:46px;--rail:72px}.rail button{min-height:46px;font-size:10px}
+}

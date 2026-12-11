@@ -30,7 +30,7 @@ function Preview(){
    <p role="status" style={{margin:'4px 0'}}>{placing?'Choose a numbered diamond.':notice}</p></div>
    {placing&&<button className="secondary" onClick={()=>setPlacing(null)}>Cancel move</button>}
   </header>
-  <div className="garden-frame" style={{position:'relative',height:'calc(100svh - 110px)',minHeight:300}}>
+  <div className="stage" style={{position:'relative',height:'calc(100svh - 110px)',minHeight:300}}>
    <Garden phaser state={state} now={now} chime={()=>{}} onCancelPlacement={()=>setPlacing(null)} onMove={setPlacing} placing={placing} onPlace={place}
      onSpot={()=>setNotice('Only the central land plots accept new seeds.')} onSeed={()=>setNotice('A flower in the central garden.')} onGift={()=>{}}/>
   </div></main>;
