@@ -106,6 +106,23 @@ test('autoplay starts when allowed, respects saved mute, and recovers on a gestu
  gesture=true;waiting.unlock();await settle();assert.equal(statuses.at(-1),'playing');assert.equal(blocked.sources.length,1);
 });
 
+test('a pending autoplay request yields to the first tap, and foreground interruption recovers',async t=>{
+ t.mock.method(globalThis,'fetch',async()=>response());
+ const ctx=new Context(),statuses=[];
+ const audio=new GardenAudio(options,s=>statuses.push(s),()=>ctx);t.after(()=>audio.dispose());
+ let finishAutoplay;
+ ctx.resume=()=>new Promise(resolve=>{finishAutoplay=resolve;});
+ audio.start();assert.equal(statuses.at(-1),'blocked');
+ ctx.resume=Context.prototype.resume;
+ audio.unlock();await settle();assert.equal(statuses.at(-1),'playing');
+ finishAutoplay();await settle();assert.equal(ctx.sources.length,1);
+ ctx.state='interrupted';ctx.onstatechange();await settle();
+ assert.equal(ctx.state,'running');assert.equal(statuses.at(-1),'playing');assert.equal(ctx.sources.length,1);
+ audio.setOptions({...options,visible:false});ctx.onstatechange();audio.unlock();
+ assert.equal(ctx.state,'suspended');assert.equal(statuses.at(-1),'paused');
+ audio.setOptions(options);await settle();assert.equal(statuses.at(-1),'playing');
+});
+
 test('selected collections advance in order, wrap around, and loop the Angry recording',async t=>{
  const paths=[],ctx=new Context();
  t.mock.method(globalThis,'fetch',async url=>{paths.push(url);return response();});

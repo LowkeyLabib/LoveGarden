@@ -35,10 +35,26 @@ export class GardenAudio{
  }
  setOptions(options:Options){this.options=options;void this.synchronize();}
  start(){if(this.disposed)return;this.active=true;void this.synchronize();}
- unlock(){if(this.disposed)return;const first=!this.active;this.active=true;if(first||this.status==='blocked'||(this.context&&this.context.state!=='running'&&this.status!=='error')){try{void this.graph().resume().then(()=>this.synchronize()).catch(()=>this.publish('blocked'));}catch{this.publish('error');}}}
- retry(){if(this.disposed)return;this.active=true;try{void this.graph().resume().then(()=>this.synchronize()).catch(()=>this.publish('blocked'));}catch{this.publish('error');}}
+ unlock(){
+  if(this.disposed||!this.options.visible)return;
+  if(this.options.paused||this.options.muted||this.options.volume===0){
+   if(this.options.sfx&&this.context&&this.context.state!=='running')void this.context.resume().catch(()=>{});
+   return;
+  }
+  if(!this.active||this.status==='blocked'||this.context?.state!=='running')this.retry();
+ }
+ retry(){if(!this.disposed){this.active=true;void this.synchronize();}}
  private publish(status:AudioStatus){if(!this.disposed&&this.status!==status){this.status=status;this.notify(status);}}
- private graph(){if(!this.context){this.context=this.createContext();this.master=this.context.createGain();this.master.gain.value=this.options.volume;this.master.connect(this.context.destination);}return this.context;}
+ private graph(){
+  if(!this.context){
+   const ctx=this.context=this.createContext();this.master=ctx.createGain();this.master.gain.value=this.options.volume;this.master.connect(ctx.destination);
+   ctx.onstatechange=()=>{
+    if(this.disposed||!this.options.visible||this.options.paused||this.options.muted||this.options.volume===0)return;
+    if((ctx.state!=='running'&&this.status==='playing')||(ctx.state==='running'&&this.status==='blocked'))void this.synchronize();
+   };
+  }
+  return this.context;
+ }
  // Anchor every ramp at the current level. Without the explicit anchor a linear ramp starts from the
  // previous automation event, which can be seconds old, so the level would jump before it fades.
  private ramp(param:AudioParam,value:number,seconds:number){const now=this.context!.currentTime,current=param.value;if(typeof param.cancelAndHoldAtTime==='function')param.cancelAndHoldAtTime(now);else param.cancelScheduledValues(now);param.setValueAtTime(current,now);param.linearRampToValueAtTime(value,now+seconds);}
@@ -85,7 +101,11 @@ export class GardenAudio{
     this.publish(this.options.paused?'paused':'muted');return;
    }
    // resume() happens inside the initiating gesture, before fetching or decoding any files.
-   if(ctx.state!=='running')await ctx.resume();if(!current())return;
+   if(ctx.state!=='running'){
+    // Safari can leave resume pending until the first tap instead of rejecting it.
+    this.publish('blocked');await ctx.resume();
+   }
+   if(!current())return;
    if(ctx.state!=='running'){this.publish('blocked');return;}
    const mode=this.mode(),track=playlists[mode][this.indexes[mode]];
    if(!this.buffers[track])this.publish('loading');
@@ -94,6 +114,7 @@ export class GardenAudio{
     if(!this.voices.has(track)&&track!==playlists[this.mode()][this.indexes[this.mode()]])delete this.buffers[track];
     return;
    }
+   if(ctx.state!=='running'){this.publish('blocked');return;}
    this.transition(track);this.publish('playing');
   }catch(error){if(current())this.publish(error instanceof DOMException&&error.name==='NotAllowedError'?'blocked':'error');}
  }
@@ -131,5 +152,5 @@ export class GardenAudio{
    [523.25,659.25,783.99].forEach((hz,i)=>{const osc=ctx.createOscillator();osc.frequency.value=hz;osc.connect(gain);this.effects.add(osc);osc.onended=()=>{this.effects.delete(osc);osc.disconnect();if(--remaining===0)gain.disconnect();};osc.start(ctx.currentTime+i*.09);osc.stop(ctx.currentTime+.8);});
   };if(ctx.state==='running')play();else void ctx.resume().then(play).catch(()=>{});}catch{/* Audio never blocks an action. */}
  }
- dispose(){this.disposed=true;this.request++;clearTimeout(this.pauseTimer);this.pauseTimer=undefined;this.abort.abort();this.stopMusic();this.stopEffects();this.master?.disconnect();void this.context?.close().catch(()=>{});this.buffers={};}
+ dispose(){this.disposed=true;this.request++;clearTimeout(this.pauseTimer);this.pauseTimer=undefined;this.abort.abort();this.stopMusic();this.stopEffects();this.master?.disconnect();if(this.context){this.context.onstatechange=null;void this.context.close().catch(()=>{});}this.buffers={};}
 }

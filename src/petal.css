@@ -17,6 +17,8 @@
 .mast-sync{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--petal-muted)}
 .mast-sync>span{width:7px;height:7px;border-radius:50%;background:#d7a948}.mast-sync>span.offline{background:#c0566c}
 .mast-account{margin-left:auto;display:flex;align-items:center;gap:12px}
+.mast-music{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:44px;min-height:44px;color:var(--petal-accent);font-size:12px;font-weight:650}
+@media(max-width:480px){.mast-music span{display:none}}
 .mast-points{display:flex;align-items:center;gap:6px;min-height:40px;padding:0 10px;border:0;border-radius:20px;background:none;font-size:13px;font-weight:700;cursor:pointer}
 .mast-points svg{color:var(--petal-accent)}.mast-points small{font-size:11px;font-weight:600;color:var(--petal-muted)}
 .mast-avatar{display:flex;align-items:center;gap:10px;min-height:44px;border:0;background:none;cursor:pointer;padding:0}
