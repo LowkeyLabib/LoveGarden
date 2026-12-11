@@ -110,3 +110,5 @@
 .modal{color:#382632}
 .modal-heading h2{color:#382632}
 .toast{background:#fffefef2;border-color:#ead7e0;color:#382632}.toast>svg{color:#a93866}
+.history-heading,.dedication-list li>div{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.history-heading h3{margin:0}.dedication-list{list-style:none;padding:0;margin:0}.dedication-list li{padding:14px 0;border-top:1px solid var(--petal-line)}.dedication-list strong{overflow-wrap:anywhere}.dedication-list span{flex:none;color:var(--petal-accent);font-size:12px;font-weight:650}.dedication-list small{display:block;color:var(--petal-muted);margin-top:5px}

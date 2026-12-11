@@ -1,5 +1,6 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import Modal from './Modal';
+import BoomboxHistory from './BoomboxHistory';
 import {rpc,supabase} from '../lib/api';
 import {attachBoomboxFade} from '../audio/boomboxFade';
 
@@ -37,6 +38,7 @@ export function useDedication(enabled:boolean){
  return {song,closeSong};
 }
 export function BoomboxForm({close,notify}:{close:()=>void;notify:(s:string)=>void}){
+ const [history,setHistory]=useState(false);
  const [file,setFile]=useState<File|null>(null),[title,setTitle]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
  async function save(){
   if(!file||!supabase||busy)return;
@@ -50,7 +52,10 @@ export function BoomboxForm({close,notify}:{close:()=>void;notify:(s:string)=>vo
    notify('Your song is ready for Mehezad’s next sign-in.');close();
   }catch(e){setError(e instanceof Error?e.message:'Upload failed. Please try again.');}finally{setBusy(false);}
  }
- return <Modal title="A song for Mehezad" subtitle="Leave an MP3 for her next sign-in. A new song replaces the waiting one." onClose={()=>{if(!busy)close();}}><form onSubmit={e=>{e.preventDefault();void save();}}><label>MP3 file · up to 25 MB<input type="file" accept="audio/*,.mp3" required disabled={busy} onChange={e=>{const f=e.target.files?.[0]??null;setFile(f);setTitle(f?.name.replace(/\.mp3$/i,'').slice(0,120)??'');}}/></label><label>Song name<input required maxLength={120} value={title} disabled={busy} onChange={e=>setTitle(e.target.value)}/></label>{error&&<p role="alert">{error}</p>}<button className="primary" disabled={busy||!file||!title.trim()}>{busy?'Uploading…':'Leave a song'}</button></form></Modal>;
+ return <Modal title="A song for Mehezad" subtitle={history?"See when Mehezad’s boombox started each song.":"Leave an MP3 for her next sign-in. A new song replaces the waiting one."} onClose={()=>{if(!busy)close();}}>
+ <div className="collection-tabs" role="group" aria-label="Boombox"><button aria-pressed={!history} className={!history?'selected':''} disabled={busy} onClick={()=>setHistory(false)}>Leave a song</button><button aria-pressed={history} className={history?'selected':''} disabled={busy} onClick={()=>setHistory(true)}>History</button></div>
+ {history&&<BoomboxHistory/>}
+ <div hidden={history}><form onSubmit={e=>{e.preventDefault();void save();}}><label>MP3 file · up to 25 MB<input type="file" accept="audio/*,.mp3" required disabled={busy} onChange={e=>{const f=e.target.files?.[0]??null;setFile(f);setTitle(f?.name.replace(/\.mp3$/i,'').slice(0,120)??'');}}/></label><label>Song name<input required maxLength={120} value={title} disabled={busy} onChange={e=>setTitle(e.target.value)}/></label>{error&&<p role="alert">{error}</p>}<button className="primary" disabled={busy||!file||!title.trim()}>{busy?'Uploading…':'Leave a song'}</button></form></div></Modal>;
 }
 
 
