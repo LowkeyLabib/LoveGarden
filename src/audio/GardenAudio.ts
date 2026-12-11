@@ -5,6 +5,8 @@ type Options=AudioPreferences & {night:boolean;mode?:MusicMode;visible:boolean;p
 type Track=string;
 type Voice={source:AudioBufferSourceNode;gain:GainNode;started:number;offset:number;timer?:ReturnType<typeof setTimeout>};
 export const defaultPreferences:AudioPreferences={volume:.25,muted:false,sfx:false};
+/** Seconds. The boombox song fades in over 0.8 s, so the two overlap as a crossfade. */
+export const pauseFade=1.2,resumeFade=.8;
 export function parsePreferences(raw:string|null):AudioPreferences{
  try{const value=JSON.parse(raw||'null');return {volume:typeof value?.volume==='number'&&Number.isFinite(value.volume)?Math.max(0,Math.min(1,value.volume)):.25,muted:typeof value?.muted==='boolean'?value.muted:false,sfx:typeof value?.sfx==='boolean'?value.sfx:false};}catch{return {...defaultPreferences};}
 }
@@ -24,6 +26,7 @@ export class GardenAudio{
  private request=0;
  private phase:Track|null=null;
  private status:AudioStatus='idle';
+ private pauseTimer:ReturnType<typeof setTimeout>|undefined;
  private options:Options;
  private notify:(status:AudioStatus)=>void;
  private createContext:()=>AudioContext;
@@ -36,7 +39,9 @@ export class GardenAudio{
  retry(){if(this.disposed)return;this.active=true;try{void this.graph().resume().then(()=>this.synchronize()).catch(()=>this.publish('blocked'));}catch{this.publish('error');}}
  private publish(status:AudioStatus){if(!this.disposed&&this.status!==status){this.status=status;this.notify(status);}}
  private graph(){if(!this.context){this.context=this.createContext();this.master=this.context.createGain();this.master.gain.value=this.options.volume;this.master.connect(this.context.destination);}return this.context;}
- private ramp(param:AudioParam,value:number,seconds:number){const now=this.context!.currentTime;if(typeof param.cancelAndHoldAtTime==='function')param.cancelAndHoldAtTime(now);else{const current=param.value;param.cancelScheduledValues(now);param.setValueAtTime(current,now);}param.linearRampToValueAtTime(value,now+seconds);}
+ // Anchor every ramp at the current level. Without the explicit anchor a linear ramp starts from the
+ // previous automation event, which can be seconds old, so the level would jump before it fades.
+ private ramp(param:AudioParam,value:number,seconds:number){const now=this.context!.currentTime,current=param.value;if(typeof param.cancelAndHoldAtTime==='function')param.cancelAndHoldAtTime(now);else param.cancelScheduledValues(now);param.setValueAtTime(current,now);param.linearRampToValueAtTime(value,now+seconds);}
  private async load(track:Track){
   if(this.buffers[track])return;
   let pending=this.loading.get(track);
@@ -56,9 +61,24 @@ export class GardenAudio{
  private async synchronize(){
   const request=++this.request;if(!this.active||this.disposed)return;
   const current=()=>!this.disposed&&request===this.request;
+  const wasFading=this.pauseTimer!==undefined;
+  // Another song (the boombox) takes over: ease the soundtrack out instead of cutting it.
+  if(this.options.visible&&this.options.paused&&!this.options.muted&&this.options.volume>0&&this.voices.size&&this.context?.state==='running'){
+   if(!this.options.sfx)this.stopEffects();
+   if(!wasFading){
+    this.ramp(this.master!.gain,0,pauseFade);
+    this.pauseTimer=setTimeout(()=>{
+     this.pauseTimer=undefined;
+     if(this.disposed||!this.options.paused)return;
+     this.stopMusic();if(!this.options.sfx)void this.context?.suspend().catch(()=>{});
+    },pauseFade*1000+50);
+   }
+   this.publish('paused');return;
+  }
+  clearTimeout(this.pauseTimer);this.pauseTimer=undefined;
   if(!this.options.visible){this.stopMusic();this.stopEffects();void this.context?.suspend().catch(()=>{});this.publish('paused');return;}
   try{
-   const ctx=this.graph();this.ramp(this.master!.gain,this.options.volume,.15);
+   const ctx=this.graph();this.ramp(this.master!.gain,this.options.volume,wasFading?resumeFade:.15);
    if(!this.options.sfx)this.stopEffects();
    if(this.options.muted||this.options.volume===0||this.options.paused){
     this.stopMusic();if(!this.options.sfx)void ctx.suspend().catch(()=>{});
@@ -111,5 +131,5 @@ export class GardenAudio{
    [523.25,659.25,783.99].forEach((hz,i)=>{const osc=ctx.createOscillator();osc.frequency.value=hz;osc.connect(gain);this.effects.add(osc);osc.onended=()=>{this.effects.delete(osc);osc.disconnect();if(--remaining===0)gain.disconnect();};osc.start(ctx.currentTime+i*.09);osc.stop(ctx.currentTime+.8);});
   };if(ctx.state==='running')play();else void ctx.resume().then(play).catch(()=>{});}catch{/* Audio never blocks an action. */}
  }
- dispose(){this.disposed=true;this.request++;this.abort.abort();this.stopMusic();this.stopEffects();this.master?.disconnect();void this.context?.close().catch(()=>{});this.buffers={};}
+ dispose(){this.disposed=true;this.request++;clearTimeout(this.pauseTimer);this.pauseTimer=undefined;this.abort.abort();this.stopMusic();this.stopEffects();this.master?.disconnect();void this.context?.close().catch(()=>{});this.buffers={};}
 }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {GardenAudio,parsePreferences} from '../src/audio/GardenAudio.ts';
+import {GardenAudio,parsePreferences,pauseFade,resumeFade} from '../src/audio/GardenAudio.ts';
 import {dedicationVolume} from '../src/audio/boomboxFade.ts';
 
 test('dedications ease in and out at 30 percent, including short clips and late metadata',()=>{
@@ -18,7 +18,7 @@ class Context{
  suspend(){this.state='suspended';return Promise.resolve();}
  close(){this.state='closed';return Promise.resolve();}
  decodeAudioData(){return Promise.resolve({duration:48});}
- createGain(){const node={gain:{value:0,ramps:[],cancelAndHoldAtTime(){},linearRampToValueAtTime(value,time){this.ramps.push({value,time});}},connect(){},disconnect(){}};this.gains.push(node);return node;}
+ createGain(){const node={gain:{value:0,ramps:[],anchors:[],cancelAndHoldAtTime(){},setValueAtTime(value,time){this.anchors.push({value,time});},linearRampToValueAtTime(value,time){this.ramps.push({value,time});}},connect(){},disconnect(){}};this.gains.push(node);return node;}
  createBufferSource(){const node={stopped:false,connect(){},disconnect(){},start(time,offset){this.offset=offset;},stop(){this.stopped=true;}};this.sources.push(node);return node;}
 }
 const response=()=>({ok:true,arrayBuffer:async()=>new ArrayBuffer(8)});
@@ -54,6 +54,34 @@ test('hidden, muted and embedded-song states stop playback and resume saved posi
  audio.setOptions(options);await settle();assert.equal(ctx.sources.at(-1).offset,12);
  audio.setOptions({...options,muted:true});await settle();assert.equal(statuses.at(-1),'muted');assert.ok(ctx.sources.every(s=>s.stopped));
  audio.setOptions({...options,paused:true});await settle();assert.equal(statuses.at(-1),'paused');
+});
+
+test('a boombox song fades the soundtrack out, and the soundtrack resumes where it paused',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ const ctx=new Context();const statuses=[];t.mock.method(globalThis,'fetch',async()=>response());
+ const audio=new GardenAudio(options,status=>statuses.push(status),()=>ctx);t.after(()=>audio.dispose());
+ audio.unlock();await settle();const master=ctx.gains[0].gain;ctx.currentTime=10;
+ audio.setOptions({...options,paused:true});await settle();
+ assert.deepEqual(master.ramps.at(-1),{value:0,time:10+pauseFade});
+ // The fade starts from the current level, not from the last automation event.
+ assert.deepEqual(master.anchors.at(-1),{value:master.value,time:10});
+ assert.equal(statuses.at(-1),'paused');assert.equal(ctx.state,'running');assert.equal(ctx.sources[0].stopped,false);
+ // Other updates during the fade neither restart nor cut it.
+ const ramps=master.ramps.length;audio.setOptions({...options,paused:true,night:true});await settle();
+ assert.equal(master.ramps.length,ramps);assert.equal(ctx.sources[0].stopped,false);
+ // The song failing to start mid-fade brings the same track back up without a restart.
+ audio.setOptions(options);await settle();
+ assert.deepEqual(master.ramps.at(-1),{value:.25,time:10+resumeFade});
+ t.mock.timers.tick(5000);assert.equal(ctx.sources.length,1);assert.equal(ctx.sources[0].stopped,false);
+ // A song that keeps playing stops the soundtrack once the fade completes.
+ ctx.currentTime=20;audio.setOptions({...options,paused:true});await settle();
+ t.mock.timers.tick(pauseFade*1000-1);assert.equal(ctx.sources[0].stopped,false);
+ t.mock.timers.tick(51);assert.equal(ctx.sources[0].stopped,true);assert.equal(ctx.state,'suspended');
+ audio.setOptions(options);await settle();
+ assert.equal(ctx.sources.length,2);assert.equal(ctx.sources[1].offset,20);assert.equal(statuses.at(-1),'playing');
+ // Muting or hiding during a fade still stops at once.
+ audio.setOptions({...options,paused:true});await settle();audio.setOptions({...options,paused:true,visible:false});await settle();
+ assert.equal(ctx.sources[1].stopped,true);
 });
 
 test('disposing during a pending download cannot start late audio',async t=>{
