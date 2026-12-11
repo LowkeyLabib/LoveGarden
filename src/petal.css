@@ -97,3 +97,14 @@
 @media(max-height:520px) and (orientation:landscape){
  .shell{--mast:46px;--rail:72px}.rail button{min-height:46px;font-size:10px}
 }
+
+/* Petal components, shared by every dialog, form and store. */
+.primary,.buy-button{background:#a93866;border:1px solid #a93866;color:#fff;box-shadow:0 3px 10px #a9386630;border-radius:22px;font-weight:700}
+.primary:hover:not(:disabled),.buy-button:hover:not(:disabled){background:#962f59;border-color:#962f59}
+.buy-button:disabled{background:#f9dfeb;border-color:#ead7e0;color:#8a6476;box-shadow:none;opacity:1}
+.secondary{background:#fffefe;border:1px solid #ead7e0;color:#a93866;border-radius:22px;box-shadow:none}
+.secondary:hover:not(:disabled){background:#fcf0f5;border-color:#d9a9bf}
+.icon-button{border-radius:50%;background:#fffefe;border-color:#ead7e0;color:#a93866}
+.modal{color:#382632}
+.modal-heading h2{color:#382632}
+.toast{background:#fffefef2;border-color:#ead7e0;color:#382632}.toast>svg{color:#a93866}
