@@ -424,7 +424,7 @@ export class CharacterDirector{
    if(wasNapping&&!this.catHouse.has('adult')&&!this.storm)
     this.cat.begin('wander',now,this.map,this.actors,'labib');
   }
-  if(reduced&&(state.boombox||this.storm))return visible.map((actor,index)=>{
+  if(state.sharedBoombox||reduced&&(state.boombox||this.storm))return visible.map((actor,index)=>{
    const byPond=this.storm&&!state.boombox&&actor===a;
    const p=byPond?iso(-2,15.8):state.boombox?{x:this.bench.x+(actor===a?-9:9),y:this.bench.y+3}:
     {x:this.bench.x+(actor===a?-14:7),y:this.bench.y+(actor===a?-5:5)};

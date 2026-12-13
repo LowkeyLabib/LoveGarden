@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
-import type { GardenState, Content, Catalog, FashionCatalogItem, FashionVariant, FashionOwnership, EquippedFashion, FashionState, FashionPurchaseResult, FashionEquipResult } from './types';
+import type { GardenState, Content, Catalog, FashionCatalogItem, FashionVariant, FashionOwnership, EquippedFashion, FashionState, FashionPurchaseResult, FashionEquipResult, BoomboxScene } from './types';
 import { EPOCH } from './clock.mjs';
 import {readOnly} from '../migration/preview';
 import {previewFetch} from '../migration/readOnly';
@@ -30,7 +30,7 @@ async function optionalRows(table:string){
   throw error;
  }
 }
-export type GardenPart='seeds'|'gifts'|'decorations'|'wardrobe'|'clock'|'inventory'|'wallet'|'transactions'|'fashion';
+export type GardenPart='seeds'|'gifts'|'decorations'|'wardrobe'|'clock'|'inventory'|'wallet'|'transactions'|'fashion'|'boombox';
 export type ReadScope={history:boolean;ledger:boolean;role:GardenState['role']};
 async function clockFields(){
  const {data,error}=await supabase!.rpc('garden_clock');
@@ -43,6 +43,7 @@ export async function loadChanges(parts:GardenPart[],scope:ReadScope){
  let equipped:GardenState['fashion']['equipped']|undefined;
  if(supabase)await Promise.all(parts.map(async part=>{
   switch(part){
+   case 'boombox':updates.boomboxScene=(await optionalRows('boombox_scene'))[0] as BoomboxScene|undefined;break;
    case 'clock':Object.assign(updates,await clockFields());break;
    case 'wardrobe':equipped=await optionalRows('character_wardrobe') as GardenState['fashion']['equipped'];break;
    case 'seeds':updates.seeds=await rows(scope.history?'seeds':'garden_flowers') as GardenState['seeds'];break;
@@ -62,8 +63,8 @@ export async function loadChanges(parts:GardenPart[],scope:ReadScope){
 }
 export async function loadGarden(scope:ReadScope):Promise<GardenState>{
  if(!supabase) return {...emptyGarden,serverTime:Date.now()};
- const [seeds,gifts,decorations,store,variants,equipped,clock,profile] = await Promise.all([
- rows(scope.history?'seeds':'garden_flowers'),rows(scope.history?'gifts':'garden_gifts'),rows('decorations'),rows('store_catalog'),optionalRows('fashion_variants'),optionalRows('character_wardrobe'),supabase.rpc('garden_clock'),supabase.from('profiles').select('role').maybeSingle()
+ const [seeds,gifts,decorations,store,variants,equipped,clock,profile,boombox] = await Promise.all([
+ rows(scope.history?'seeds':'garden_flowers'),rows(scope.history?'gifts':'garden_gifts'),rows('decorations'),rows('store_catalog'),optionalRows('fashion_variants'),optionalRows('character_wardrobe'),supabase.rpc('garden_clock'),supabase.from('profiles').select('role').maybeSingle(),optionalRows('boombox_scene')
  ]);
  if(clock.error) throw clock.error;
  // Anonymous users have no profile-table privilege; that expected denial is not an app error.
@@ -76,7 +77,7 @@ export async function loadGarden(scope:ReadScope):Promise<GardenState>{
   inventory=i;transactions=t;balance=w.data?.balance??0;
  }
  const decorationsCatalog=(store as Catalog[]).filter(item=>item.category!=='FASHION');
- return {seeds,gifts,decorations,catalog:decorationsCatalog,inventory,transactions,fashion:{variants:variants as FashionVariant[],equipped:equipped as EquippedFashion[]},balance,role,angryMode:clock.data.angry_mode===true,rainbowMode:clock.data.rainbow_mode===true,noDataMode:clock.data.no_data_mode===true,epoch:Date.parse(clock.data.epoch),serverTime:Date.parse(clock.data.server_time)} as GardenState;
+ return {seeds,gifts,decorations,catalog:decorationsCatalog,inventory,transactions,fashion:{variants:variants as FashionVariant[],equipped:equipped as EquippedFashion[]},balance,role,boomboxScene:boombox[0],angryMode:clock.data.angry_mode===true,rainbowMode:clock.data.rainbow_mode===true,noDataMode:clock.data.no_data_mode===true,epoch:Date.parse(clock.data.epoch),serverTime:Date.parse(clock.data.server_time)} as GardenState;
 }
 export async function rpc(name:string,args:Record<string,unknown>){
  if(!navigator.onLine) throw new Error('Reconnect to the internet to tend the garden.');

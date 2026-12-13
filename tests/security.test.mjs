@@ -452,3 +452,57 @@ test('the dedication migration carries forward the waiting song and previous his
   assert.equal((await history())[1].status,'played');
  }finally{await db.close();}
 });
+
+test('shared boombox exposes scenery but keeps the current track and timeline private',async()=>{
+ const db=await fixtureDatabase();
+ const path=crypto.randomUUID()+'.mp3',session=crypto.randomUUID(),token=crypto.randomUUID();
+ const one=async(sql,args=[]) => (await db.query(sql,args)).rows[0];
+ const as=(...args)=>fixtureRole(db,...args);
+ try{
+  await db.query("insert into storage.objects(bucket_id,name) values('dedications',$1)",[path]);
+  await as(gardener);
+  await db.query("select public.queue_mp3($1,'Private dedication')",[path]);
+  await db.exec('reset role');
+  await db.query('insert into auth.sessions values($1,$2,clock_timestamp())',[session,caretaker]);
+  await as(caretaker,'authenticated',session);
+  const {song}=await one('select public.dedication_offer() as song');
+  const id=song.id;
+  const publish=async (seq,playing,ms,proof=token)=>(await one(
+   'select public.publish_boombox_scene($1,$2,$3,$4,$5,90000) as ok',[id,proof,seq,playing,ms]
+  )).ok;
+  const listen=async()=>(await one('select public.listen_to_dedication($1) as audio',[id])).audio;
+  assert.equal(await publish(1,true,6000),false);
+  assert.equal((await one('select public.authorize_dedication($1,$2) as ok',[id,token])).ok,true);
+  assert.equal(await publish(1,true,6000,crypto.randomUUID()),false);
+  assert.equal(await publish(1,true,6000),true);
+  await assert.rejects(listen,/gardener/i);
+  await as(null,'anon');
+  const visible=await one('select * from public.boombox_scene');
+  assert.deepEqual(Object.keys(visible).sort(),['dedication_id','expires_at','playing','slot']);
+  assert.equal(visible.playing,true);
+  await assert.rejects(listen,/permission denied/);
+  assert.equal((await one("select count(*)::int as n from storage.objects where bucket_id='dedications'")).n,0);
+  await as(stranger);
+  await assert.rejects(listen,/gardener/i);
+  await assert.rejects(()=>db.query('update public.boombox_scene set playing=false'),/permission denied/);
+  await as(gardener);
+  const playing=await listen();
+  assert.equal(playing.path,path);
+  assert.equal(playing.title,'Private dedication');
+  assert.ok(playing.position_ms>=6000);
+  assert.equal(playing.playing,true);
+  await assert.rejects(()=>publish(2,false,6500),/caretaker/i);
+  await as(caretaker,'authenticated',session);
+  assert.equal(await publish(3,false,7000),true);
+  assert.equal(await publish(2,true,6500),false);
+  await as(gardener);
+  assert.deepEqual(await listen(),{path,title:'Private dedication',playing:false,position_ms:7000,duration_ms:90000});
+  await as(caretaker,'authenticated',session);
+  assert.equal(await publish(4,true,7200),true);
+  await db.query("select public.dedication_receipt($1,$2,'finish')",[id,token]);
+  assert.equal(await publish(5,true,7500),false);
+  await as(gardener);
+  assert.equal(await listen(),null);
+  assert.equal((await one('select expires_at from public.boombox_scene')).expires_at,null);
+ }finally{await db.close();}
+});

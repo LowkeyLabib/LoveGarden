@@ -53,7 +53,7 @@ export class CharacterTimeline {
    this.local=null;
    this.tick=null;
   }
-  const changedMotion=this.wasReduced!==reduced;
+  const changedMotion=this.wasReduced!==reduced||last?.sharedBoombox!==state.sharedBoombox;
   const gap=this.tick===null||target<this.tick||target-this.tick>1000;
   const rebuild=!this.local&&(gap||changedMotion||modeChanged||layoutChanged||anchor!==this.anchor);
   this.wasReduced=reduced;

@@ -129,7 +129,7 @@ export default function Garden({chime,phaser=false,state,now,onSpot,onSeed,onGif
  objects.sort((a,b)=>a.y-b.y||a.x-b.x);
  const cottages=scenery.filter(s=>s.name==='cottage').concat(state.decorations.filter(d=>d.catalog_id==='cottage'&&decorSlots[d.slot]).map(d=>({name:'cottage',...decorSlots[d.slot]}))); 
  const lamps=scenery.filter(s=>s.name==='lantern').concat(state.decorations.filter(d=>d.catalog_id==='lantern'&&decorSlots[d.slot]).map(d=>({name:'lantern',...decorSlots[d.slot]})));
- return <div className="garden-world" style={{'--night':lighting} as CSSProperties} data-light={cycle.day?'day':'night'} data-sleeping={!awake} data-angry={state.angryMode} data-rainbow={state.rainbowMode}>
+ return <div className="garden-world" data-boombox={!!state.boombox} style={{'--night':lighting} as CSSProperties} data-light={cycle.day?'day':'night'} data-sleeping={!awake} data-angry={state.angryMode} data-rainbow={state.rainbowMode}>
  {canvas&&<PhaserGarden state={state} now={now} bridge={bridge} onError={onEngineError}/>}
  <svg ref={ref} style={canvas?{position:'absolute',inset:0}:undefined} className="garden-canvas" aria-label={state.angryMode?"Rain Mode: the garden under falling rain.":"Interactive isometric LoveGarden. Drag to explore; pinch, scroll, or use buttons to zoom."}>
   <title>Mehezad and Labib's LoveGarden</title>

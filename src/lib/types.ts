@@ -19,4 +19,5 @@ export type FashionState = {catalog:FashionCatalogItem[]; variants:FashionVarian
 export type PublicFashionState = Pick<FashionState,'variants'|'equipped'>;
 export type FashionPurchaseResult = {ownership_id:string; catalog_id:string; purchased:boolean; balance:number};
 export type FashionEquipResult = {character:FashionCharacter; slot:FashionSlot; catalog_id:string; sprite_ref:string};
-export type GardenState = {musicPlaying?:boolean;boombox?:boolean;seeds:Seed[]; gifts:Gift[]; decorations:Decoration[]; catalog:Catalog[]; inventory:Inventory[]; transactions:Transaction[]; fashion:PublicFashionState; balance:number; role:Role; epoch:number; serverTime:number; angryMode:boolean; rainbowMode:boolean; noDataMode:boolean};
+export type BoomboxScene = {dedication_id:string|null;playing:boolean;expires_at:string|null};
+export type GardenState = {musicPlaying?:boolean;boombox?:boolean;sharedBoombox?:boolean;boomboxScene?:BoomboxScene;seeds:Seed[]; gifts:Gift[]; decorations:Decoration[]; catalog:Catalog[]; inventory:Inventory[]; transactions:Transaction[]; fashion:PublicFashionState; balance:number; role:Role; epoch:number; serverTime:number; angryMode:boolean; rainbowMode:boolean; noDataMode:boolean};

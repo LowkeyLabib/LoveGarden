@@ -263,22 +263,23 @@ def verify_reconnect(browser):
     expect(view.locator('dialog[open]').get_by_text('Garden bench',exact=True)).to_be_visible(timeout=12000)
     print('PASS an open Collection catches up after missing a purchase while offline',flush=True)
 
-with sync_playwright() as p:
-    browser=p.chromium.launch(args=['--autoplay-policy=no-user-gesture-required'])
-    if '--reconnect-only' in sys.argv:
-        verify_reconnect(browser)
+if __name__=='__main__':
+    with sync_playwright() as p:
+        browser=p.chromium.launch(args=['--autoplay-policy=no-user-gesture-required'])
+        if '--reconnect-only' in sys.argv:
+            verify_reconnect(browser)
+            browser.close()
+            sys.exit()
+        if '--terminal-only' in sys.argv:
+            labib=browser.new_page(viewport={'width':1280,'height':820},service_workers='block')
+            login(labib,'labib')
+            verify_terminal_media(browser,labib)
+            browser.close()
+            sys.exit()
+        if '--boombox-only' in sys.argv:
+            labib=browser.new_page(viewport={'width':1280,'height':820},service_workers='block')
+            login(labib,'labib')
+        else:
+            labib=verify_garden(browser)
+        verify_boombox(browser,labib)
         browser.close()
-        sys.exit()
-    if '--terminal-only' in sys.argv:
-        labib=browser.new_page(viewport={'width':1280,'height':820},service_workers='block')
-        login(labib,'labib')
-        verify_terminal_media(browser,labib)
-        browser.close()
-        sys.exit()
-    if '--boombox-only' in sys.argv:
-        labib=browser.new_page(viewport={'width':1280,'height':820},service_workers='block')
-        login(labib,'labib')
-    else:
-        labib=verify_garden(browser)
-    verify_boombox(browser,labib)
-    browser.close()

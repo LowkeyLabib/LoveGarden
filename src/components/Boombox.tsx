@@ -114,10 +114,23 @@ export function BoomboxPlayer({song,close,onPlaying,receive,notify}:{song:Song;c
  useEffect(()=>{
   const token=crypto.randomUUID(),player=new Audio();
   let active=true,preparing=false,authorized=false,heard=false,attempting=false,needsSource=false,request=0,position=0;
-  let attemptTimer=0,bannerTimer=0,keepTimer=0;
+  let attemptTimer=0,bannerTimer=0,keepTimer=0,sceneTimer=0,sequence=0;
+  let scenePlaying=false;
+  const publish=(playing:boolean)=>{
+   scenePlaying=playing;
+   if(!active||!heard||!Number.isFinite(player.duration)||player.duration<=0)return;
+   const duration=Math.round(player.duration*1000);
+   const position=Math.max(0,Math.min(duration,Math.round(player.currentTime*1000)));
+   void rpc('publish_boombox_scene',{p_id:song.id,p_token:token,p_sequence:++sequence,p_playing:playing,
+    p_position_ms:position,p_duration_ms:duration}).catch(()=>{/* The next sample retries with its current position. */});
+  };
+  const refreshScene=()=>publish(scenePlaying);
+  window.addEventListener('online',refreshScene);
+  document.addEventListener('visibilitychange',refreshScene);
   const clearAttempt=()=>clearTimeout(attemptTimer);
   const finish=(message?:string)=>{
    if(!active)return;
+   if(heard)publish(false);
    active=false;clearAttempt();
    player.pause();onPlaying(false);
    if(authorized)receive({id:song.id,token,action:'finish'});
@@ -128,7 +141,7 @@ export function BoomboxPlayer({song,close,onPlaying,receive,notify}:{song:Song;c
    if(!active||player.ended)return;
    attempting=false;request++;clearAttempt();
    position=Math.max(position,player.currentTime);
-   player.pause();onPlaying(false);setStatus('interrupted');
+   player.pause();onPlaying(false);publish(false);setStatus('interrupted');
   };
   const fade=attachBoomboxFade(player,interrupt);
   const watch=()=>{
@@ -142,9 +155,11 @@ export function BoomboxPlayer({song,close,onPlaying,receive,notify}:{song:Song;c
     heard=true;
     receive({id:song.id,token,action:'confirm'});
     keepTimer=window.setInterval(keep,30*60*1000);
+    sceneTimer=window.setInterval(refreshScene,10000);
     setStatus('playing');
     bannerTimer=window.setTimeout(()=>setStatus(s=>s==='playing'?'waiting':s),5000);
    }else setStatus('waiting');
+   publish(true);
   };
   player.ontimeupdate=()=>{if(!player.paused)position=player.currentTime;};
   player.onended=()=>finish();
@@ -153,7 +168,7 @@ export function BoomboxPlayer({song,close,onPlaying,receive,notify}:{song:Song;c
    else finish('This dedication couldn’t be played.');
   };
   player.onpause=()=>{if(attempting&&player.paused&&!player.ended)interrupt();};
-  player.onwaiting=()=>{if(authorized&&!player.paused)watch();};
+  player.onwaiting=()=>{if(authorized&&!player.paused){watch();if(scenePlaying)publish(false);}};
   function play(){
    attempting=true;
    const current=++request;
@@ -183,7 +198,8 @@ export function BoomboxPlayer({song,close,onPlaying,receive,notify}:{song:Song;c
   window.addEventListener('boombox-seated',prepare,{once:true});
   const timer=window.setTimeout(prepare,45000);
   return ()=>{
-   active=false;clearTimeout(timer);clearAttempt();clearTimeout(bannerTimer);clearInterval(keepTimer);
+   active=false;clearTimeout(timer);clearAttempt();clearTimeout(bannerTimer);clearInterval(keepTimer);clearInterval(sceneTimer);
+   window.removeEventListener('online',refreshScene);document.removeEventListener('visibilitychange',refreshScene);
    window.removeEventListener('boombox-seated',prepare);
    player.onended=player.onerror=player.onplaying=player.onpause=player.ontimeupdate=player.onwaiting=null;
    player.pause();fade.dispose();player.removeAttribute('src');player.load();onPlaying(false);
