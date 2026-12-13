@@ -17,6 +17,7 @@ export function fashionFrame(sprite:string,person:CharacterPose['person'],pose:s
 }
 const sequenceFrame=(time:number,start:number,duration:number)=>Math.max(0,Math.min(3,Math.floor((time-start)*4/duration)));
 export function gestureFrame(character:CharacterPose){
+ if(character.touch)return {...character,...character.touch};
  const {gesture,gestureTime:time=0}=character;
  const turn=character.direction.endsWith('w')?'se':'sw';
  switch(gesture){

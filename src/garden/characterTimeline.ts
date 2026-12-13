@@ -4,6 +4,7 @@ import {isActiveFlower} from '../lib/flowers.ts';
 
 export const characterStepMs=80;
 const sharedInterval=240_000;
+const sleepingArt=new Set(['belly','curl','side','loaf']);
 
 export class CharacterTimeline {
  private shared=new CharacterDirector(true);
@@ -14,6 +15,7 @@ export class CharacterTimeline {
  private state?:GardenState;
  private layout='';
  private wasReduced=false;
+ private peek?:{at:number;art:string;x:number;y:number};
  previous:CharacterPose[]=[];
  current:CharacterPose[]=[];
  progress=1;
@@ -24,11 +26,30 @@ export class CharacterTimeline {
    frame.art=this.director.kitten.reaction;
    frame.direction=directionTo(this.director.cat.point,this.director.kitten.point);
   }
+  if(this.peek){
+   const elapsed=now-this.peek.at;
+   if(elapsed<0||elapsed>=1550||frame.art!==this.peek.art||!this.canPeek(frame)||
+    Math.hypot(frame.x-this.peek.x,frame.y-this.peek.y)>1)this.peek=undefined;
+   else{
+    frame.art+='-peek';
+    frame.frame=reduced?1:elapsed<125?0:elapsed<800?1:elapsed<1320?2:3;
+   }
+  }
   return frame;
+ }
+ private canPeek(frame:ReturnType<CharacterDirector['cat']['frame']>){
+  return !this.state?.angryMode&&!this.state?.noDataMode&&!this.director.cat.reserved&&
+   this.director.cat.activity==='nap'&&frame.lift===0&&sleepingArt.has(frame.art);
+ }
+ shontuIsSleeping(now:number,reduced:boolean){return this.canPeek(this.director.cat.frame(now,reduced));}
+ get isPeeking(){return !!this.peek;}
+ peekAtShontu(now:number,reduced:boolean){
+  const {x,y,art}=this.director.cat.frame(now,reduced);
+  if(this.shontuIsSleeping(now,reduced)&&!this.peek)this.peek={at:now,x,y,art};
  }
  kitten(now:number,reduced:boolean){return this.director.kitten.frame(now,reduced);}
 
- pause(){this.tick=null;this.local?.pause();}
+ pause(){this.tick=null;this.peek=undefined;this.local?.pause();}
 
  sample(state:GardenState,now:number,reduced:boolean){
   const target=Math.floor(now/characterStepMs)*characterStepMs;

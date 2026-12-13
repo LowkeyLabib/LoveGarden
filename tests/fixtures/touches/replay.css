@@ -1,0 +1,21 @@
+body{background:#fff7f9;color:#382632}
+.touches-preview{width:min(1160px,100% - 48px);margin:32px auto}
+.fixture-header,.fixture-title{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.fixture-home{color:#96516d;font-size:13px;font-weight:700;text-decoration:none}
+.fixture-header h1{font-size:clamp(28px,4vw,40px);margin:4px 0 0}
+.fixture-layout{display:flex;gap:4px;padding:4px;border:1px solid #ead4dc;border-radius:14px;background:white}
+.fixture-layout a,.fixture-scenes a{display:grid;align-items:center;min-height:44px;padding:8px 12px;text-decoration:none;border-radius:9px;font-size:13px;font-weight:600}
+.fixture-layout a[aria-current],.fixture-scenes a[aria-current]{background:#f7e1eb;color:#854365}
+.fixture-content{display:grid;grid-template-columns:210px minmax(0,1fr);gap:20px;margin-top:24px}
+.fixture-scenes{display:flex;flex-direction:column;gap:3px;align-self:start;padding:8px;border:1px solid #ead4dc;border-radius:15px;background:white}
+.fixture-card{padding:16px;border:1px solid #ead4dc;border-radius:18px;background:white;position:relative}
+.fixture-title h2{margin:0;font-size:22px}
+.fixture-instructions{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:8px 0 12px;min-height:45px}
+.fixture-instructions p{margin:0;font-size:14px;line-height:1.45}
+.fixture-stage{position:relative;height:clamp(380px,63vh,640px);border:1px solid #dfd7ce;border-radius:12px;overflow:hidden}
+.fixture-stage .camera-hint{display:none}
+.fixture-card>.toast{position:absolute;bottom:32px}
+.touches-preview.phone-preview{width:min(390px,100% - 24px)}
+@media(max-width:760px){.touches-preview{width:calc(100% - 24px)}}
+@media(max-width:760px){.touches-preview{margin:18px auto}.fixture-content{display:block;margin-top:16px}.fixture-scenes{flex-direction:row;overflow:auto;margin-bottom:12px}.fixture-scenes a{white-space:nowrap}.fixture-card{padding:10px}.fixture-stage{height:clamp(430px,60vh,560px)}.fixture-title h2{font-size:19px}.fixture-instructions{align-items:flex-start;flex-direction:column}.fixture-header h1{font-size:28px}}
+.phone-preview .fixture-content{display:block;margin-top:16px}.phone-preview .fixture-scenes{flex-direction:row;overflow:auto;margin-bottom:12px}.phone-preview .fixture-scenes a{white-space:nowrap}.phone-preview .fixture-card{padding:10px}.phone-preview .fixture-stage{height:clamp(430px,60vh,560px)}.phone-preview .fixture-title h2{font-size:19px}.phone-preview .fixture-instructions{align-items:flex-start;flex-direction:column}

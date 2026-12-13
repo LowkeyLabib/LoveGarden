@@ -44,3 +44,4 @@ label{font-size:12px;font-weight:600;color:#85435d;margin-top:21px;margin-bottom
 .boombox-video iframe{display:block;width:min(320px,84vw);height:200px;border:0}
 
 .decoration-hit{fill:transparent;cursor:pointer}.world-object:focus-visible>.decoration-hit{stroke:#ffe5a2;stroke-width:2;stroke-dasharray:3 2}
+.garden-touch-hit{fill:transparent;cursor:pointer}.world-object:focus-visible>.garden-touch-hit{stroke:#ffe5a2;stroke-width:2;stroke-dasharray:3 2;fill:#fff9db20}

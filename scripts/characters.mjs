@@ -2,10 +2,13 @@
  * Rebuild: node scripts/characters.mjs. All art uses integer pixels and the garden's light direction.
  */
 import sharp from 'sharp';
-import {striding,seated as resting,momentHand,expression,carriedFlower,posture} from './moment-art.mjs';
+import {striding as ordinaryStride,seated as ordinarySeat,momentHand,expression,carriedFlower,posture} from './moment-art.mjs';
 import {momentRows} from '../src/garden/littleMoments.ts';
 import {mkdir,writeFile} from 'node:fs/promises';
 const W=48,H=56,colors={outline:'#252733',black:'#242831',blackLight:'#3c404a',blackShadow:'#171d28',pink:'#d587a3',pinkLight:'#f1b3c7',pinkShadow:'#af647f',jeans:'#46546c'};
+const resting=pose=>ordinarySeat(pose)||pose==='shoe-tap'||pose==='speaker-tilt';
+const striding=pose=>ordinaryStride(pose)||pose==='passing-wave';
+const shoeLift=(pose,frame)=>pose==='shoe-tap'?[0,2,3,1][frame]:0;
 const skin={
  labib:{base:'#e3b594',light:'#f5d2b1',shade:'#cd9d7f',edge:'#cf9e81',warm:'#edc2a4'},
  mehezad:{base:'#e7baa6',light:'#f8d6c3',shade:'#d3a18e',edge:'#d4a18d',warm:'#efc5b2'},
@@ -218,11 +221,12 @@ function drawPortrait(c,person,head,pose,frame,back){
  }
 }
 const gesturePoses={
- labib:['smoke-standing','embarrassed'],
- mehezad:['scold','bonk','snatch','throw'],
+ labib:['smoke-standing','embarrassed','shoe-tap','passing-wave'],
+ mehezad:['scold','bonk','snatch','throw','speaker-tilt','passing-wave'],
 };
 function gestureHand(pose,frame,top,head,person){
  const hand=momentHand(pose,frame,top,person);if(hand)return hand;
+ if(pose==='passing-wave')return {x:[35,35,38,35][frame],y:top+[-4,-10,-8,-5][frame]};
  if(pose==='smoke-standing')return frame===1||frame===2?{x:29,y:head+12}:{x:34,y:top+7};
  if(pose==='scold')return {x:35,y:top-3+frame%2*2};
  if(pose==='bonk')return [{x:28,y:top-12},{x:38,y:top-15},{x:40,y:top-12},{x:34,y:top-8}][frame];
@@ -233,6 +237,18 @@ function gestureHand(pose,frame,top,head,person){
 function drawCigarette(c,x,y){
  c.rect(x,y,4,1,'#f0dfc4');
  c.dot(x+4,y,'#d38663');
+}
+function tiltedPortrait(canvas,person,head,frame,back){
+ const portrait=new Canvas();
+ drawPortrait(portrait,person,head,'sit',0,back);
+ const angle=[.08,.22,.31,.16][frame],cos=Math.cos(angle),sin=Math.sin(angle);
+ const pivotX=24,pivotY=head+11;
+ for(let y=5;y<43;y++)for(let x=9;x<41;x++){
+  const dx=x-pivotX,dy=y-pivotY;
+  const sx=Math.round(pivotX+dx*cos+dy*sin),sy=Math.round(pivotY-dx*sin+dy*cos);
+  const index=(sy*W+sx)*4;
+  if(portrait.data[index+3])portrait.data.copy(canvas.data,(y*W+x)*4,index,index+4);
+ }
 }
 function draw(person,pose,frame,back){
  const c=new Canvas(),girl=person==='mehezad',walk=striding(pose),sit=resting(pose),plant=pose==='plant',water=pose==='water',sad=pose==='sad';
@@ -245,8 +261,9 @@ function draw(person,pose,frame,back){
  if(!sit)c.oval(25,49,9,3,[31,43,44,60]);
  const trousers=girl?colors.jeans:colors.blackShadow;
  if(sit){
-  c.line(20,hip,17,hip+6,trousers,4);c.line(27,hip+3,24,hip+9,trousers,4);
-  c.rect(15,hip+9,5,2,colors.outline);c.rect(22,hip+12,5,2,colors.outline);c.rect(15,hip+9,3,1,girl?'#d5c6b6':'#4b4e58');
+  const lift=shoeLift(pose,frame);
+  c.line(20,hip,17,hip+6-lift,trousers,4);c.line(27,hip+3,24,hip+9,trousers,4);
+  c.rect(15,hip+9-lift,5,2,colors.outline);c.rect(22,hip+12,5,2,colors.outline);c.rect(15,hip+9-lift,3,1,girl?'#d5c6b6':'#4b4e58');
  }else if(plant){c.rect(19,44,6,4,trousers);c.rect(25,42,5,6,trousers);c.rect(17,47,8,2,colors.outline);c.rect(25,47,7,2,colors.outline);}
  else{c.rect(19,hip,5,9+Math.max(0,step),trousers);c.rect(25,hip,5,9-Math.min(0,step),trousers);c.rect(19,hip,1,7,girl?'#61718b':'#343945');c.rect(18,47+step,6,2,colors.outline);c.rect(25,47-step,6,2,colors.outline);c.rect(19,47+step,3,1,girl?'#d5c6b6':'#505361');}
  // Fitted top with shaded sleeves, collar and small cloth highlights.
@@ -257,7 +274,8 @@ function draw(person,pose,frame,back){
  const armSwing=walk?step:0;
  if(!hand?.left){c.line(18,top+2,17,top+8-armSwing,shade,3);c.rect(17,top+8-armSwing,3,3,tone.base);}
  if(!hand||hand.left){c.line(30,top+2,31,top+8+armSwing,shirt,3);c.rect(31,top+8+armSwing,3,3,tone.light);}
- drawPortrait(c,person,head,pose,frame,back);
+ if(pose==='speaker-tilt')tiltedPortrait(c,person,head,frame,back);
+ else drawPortrait(c,person,head,pose,frame,back);
  if(sit){c.line(18,top+4,21,40,shirt,3);c.rect(21,40,3,2,tone.light);c.line(30,top+4,27,43,shade,3);c.rect(26,42,3,2,tone.base);}
  if(plant){c.line(29,top+3,35,43+frame%2,shirt,3);c.rect(34,43+frame%2,3,2,tone.light);c.rect(17,top+6,5,7,'#b79867');c.rect(18,top+7,3,2,'#e6c994');c.dot(36,46+frame%2,'#dbc39b');c.dot(39,48,'#8e6b4d');}
  if(water){const tilt=frame%2;c.line(29,top+4,33,top+7,shirt,3);c.rect(32,top+7,3,2,tone.light);c.rect(32,top+8,8,7,'#456c71');c.rect(33,top+8,6,5,'#87b3b0');c.line(37,top+8,37,top+5,'#456c71');c.line(34,top+5,37,top+5,'#456c71');c.line(39,top+10,43,top+8+tilt,'#659296',2);c.rect(42,top+7+tilt,3,3,'#aacdca');if(frame!==0)for(let i=0;i<3;i++)c.rect(43+i,top+12+i*4+(frame%2),1,2,'#b5e3e2');}
@@ -499,7 +517,7 @@ function drawFashion(style,pose,frame,back){
   }
   c.rect(18,top+7,13,2,style.shade);
  }else if(sit){
-  c.line(20,hip,17,hip+6,trousers,4);c.line(27,hip+3,24,hip+9,trousers,4);
+  c.line(20,hip,17,hip+6-shoeLift(pose,frame),trousers,4);c.line(27,hip+3,24,hip+9,trousers,4);
  }else if(plant){
   c.rect(19,44,6,4,trousers);c.rect(25,42,5,6,trousers);
  }else{

@@ -1,7 +1,7 @@
 import {gardenBounds} from './world.ts';
 type Point = { x: number; y: number };
 type Size = { width: number; height: number };
-type Camera = Point & { zoom: number };
+export type Camera = Point & { zoom: number };
 type Pointer = Point & { capture: Element };
 
 export const gardenSize = gardenBounds;
@@ -43,9 +43,9 @@ export function moveCamera(camera: Camera, viewport: Size, from: Point, to: Poin
 }
 
 export function connectGardenCamera(svg: SVGSVGElement | HTMLElement, onInteraction?: () => void,
- onView?: (x:number,y:number,scale:number,size:Size)=>void, overview=false) {
+ onView?: (x:number,y:number,scale:number,size:Size)=>void, overview=false,home=initialCamera) {
  let viewport: Size = { width: 1, height: 1 };
- let camera = overview ? {x:gardenBounds.x+gardenBounds.width/2,y:gardenBounds.y+gardenBounds.height/2,zoom:0} : initialCamera;
+ let camera = overview ? {x:gardenBounds.x+gardenBounds.width/2,y:gardenBounds.y+gardenBounds.height/2,zoom:0} : home;
  let paintedCamera = camera;
  let resetTarget: Camera | undefined;
  let notifyInteraction = onInteraction;
@@ -150,7 +150,7 @@ export function connectGardenCamera(svg: SVGSVGElement | HTMLElement, onInteract
   viewport = { width: bounds.width, height: bounds.height };
   camera = constrainCamera(camera, viewport);
   if (isResetting) {
-   resetTarget = constrainCamera(initialCamera, viewport);
+   resetTarget = constrainCamera(home, viewport);
    schedule();
   }
   paint();
@@ -265,7 +265,7 @@ export function connectGardenCamera(svg: SVGSVGElement | HTMLElement, onInteract
   zoom: (factor: number) => zoomBy(factor, { x: viewport.width / 2, y: viewport.height / 2 }),
   reset: () => {
    cancelGesture();
-   resetTarget = constrainCamera(initialCamera, viewport);
+   resetTarget = constrainCamera(home, viewport);
    schedule();
   },
   dispose: () => {

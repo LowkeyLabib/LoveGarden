@@ -17,12 +17,34 @@ export class Kitten{
  private until=0;private started=0;private nextRoute=0;
  private path:Point[]=[];private destination?:XY;private variant=0;
  private touching=false;private touchedAt=0;
+ private petal?:{x:number;y:number;side:number};
+ private petalPlay=false;
  reaction?:'alert'|'wiggle';
  private roll(){this.seed=(Math.imul(this.seed,1664525)+1013904223)>>>0;return this.seed/4294967296;}
- cancel(){this.until=0;this.path=[];this.destination=undefined;this.touching=false;this.reaction=undefined;this.lift=0;this.art='loaf';}
+ cancel(){this.until=0;this.path=[];this.destination=undefined;this.touching=false;this.reaction=undefined;this.petal=undefined;this.petalPlay=false;this.lift=0;this.art='loaf';}
  begin(kind:Activity,now:number,host:Person='labib',variant=this.roll()){
   this.cancel();this.activity=kind;this.host=host;this.variant=variant;this.started=now;
+  this.petalPlay=kind==='play'&&variant<.36;
   this.until=now+12000+this.roll()*6500;this.nextRoute=now;
+ }
+ private chasePetal(dt:number,map:WalkingMap,here:XY,elapsed:number){
+  if(!this.petal){
+   const sides=this.variant<.5?[1,-1]:[-1,1];
+   for(const side of sides){
+    const target=groundPoint(here.x+side*15,here.y-2);
+    if(!map.canTravel(this.point,target))continue;
+    this.path=[target];this.petal={...here,side};break;
+   }
+   if(!this.petal){this.petalPlay=false;return;}
+  }
+  const {side}=this.petal;
+  this.direction=side>0?'se':'sw';
+  if(elapsed<1.32)this.art='crouch';
+  else if(elapsed<1.85){this.art='pounce';advance(this,this.path,dt*45,map);}
+  else{
+   this.art=elapsed<2.1?'sit':'flick';
+   if(elapsed>=2.3&&elapsed<2.8)this.direction=side>0?'sw':'se';
+  }
  }
  private seek(target:XY,map:WalkingMap,now:number){
   if(now<this.nextRoute)return;
@@ -47,6 +69,10 @@ export class Kitten{
   const host=pair.find(a=>a.person===this.host)??pair[0];
   const adult=screen(cat.point);
   this.reaction=undefined;
+  if(this.petalPlay){
+   if(free&&t<3.2){this.chasePetal(dt,map,here,t);return;}
+   this.petalPlay=false;this.petal=undefined;this.path=[];
+  }
   const canTouch=free&&!host.catPose&&!host.gesture&&!host.moment&&!host.boombox&&
    (host.pose==='idle'||(host.pose==='walk'&&this.touching&&this.variant>.65));
   if(this.touching){
@@ -104,7 +130,11 @@ export class Kitten{
   const art=still?'loaf':this.art,dir=this.direction,p=screen(this.point);
   const interval=art==='run'||art==='pounce'?95:art==='walk'?145:art==='held'||art==='loaf'?680:245;
   const phase=still?0:Math.floor(now/interval)%4;
-  return {...p,y:p.y-(still?0:this.lift),depth:p.y+.25,flip:dir.endsWith('w'),
+  const time=(now-this.started)/1000;
+  const chase=!still&&time>=0&&time<2.72?this.petal:undefined;
+  const petal=chase?{x:chase.x+chase.side*(6+5*time+25*Math.max(0,time-1)**1.25),
+   y:chase.y-14+4*time-11*Math.max(0,time-1),opacity:Math.min(1,(2.72-time)*3)}:undefined;
+  return {...p,y:p.y-(still?0:this.lift),depth:p.y+.25,flip:dir.endsWith('w'),petal,
    cell:kittenArt.indexOf(art)*8+(dir.startsWith('n')?4:0)+phase};
  }
 }

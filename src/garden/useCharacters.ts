@@ -8,6 +8,7 @@ export function useCharacters(state:GardenState,now:number,enabled=true){
  const current=useRef({state,now,local:performance.now()});
  const [poses,setPoses]=useState<CharacterPose[]>([]);
  const draw=useRef<()=>void>(()=>{});
+ const peekTimer=useRef(0);
  useEffect(()=>{current.current={state,now,local:performance.now()};draw.current();},[state,now]);
  useEffect(()=>{
   if(!enabled)return;
@@ -27,9 +28,15 @@ export function useCharacters(state:GardenState,now:number,enabled=true){
   };
   draw.current=()=>{if(document.visibilityState==='visible')paint(performance.now());};
   document.addEventListener('visibilitychange',resume);motion.addEventListener('change',resume);resume();
-  return()=>{disposed=true;cancelAnimationFrame(handle);draw.current=()=>{};document.removeEventListener('visibilitychange',resume);motion.removeEventListener('change',resume);};
+  return()=>{disposed=true;cancelAnimationFrame(handle);clearTimeout(peekTimer.current);draw.current=()=>{};document.removeEventListener('visibilitychange',resume);motion.removeEventListener('change',resume);};
  },[enabled]);
  const still=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
  const clock=current.current.now+performance.now()-current.current.local;
- return {poses,cat:director.current?.cat(clock,still),kitten:director.current?.kitten(clock,still)};
+ function peekAtShontu(){
+  director.current?.peekAtShontu(clock,still);
+  draw.current();
+  if(still){clearTimeout(peekTimer.current);peekTimer.current=window.setTimeout(()=>draw.current(),1560);}
+ }
+ return {poses,cat:director.current?.cat(clock,still),kitten:director.current?.kitten(clock,still),
+  shontuIsSleeping:director.current?.shontuIsSleeping(clock,still),peekAtShontu};
 }

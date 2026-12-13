@@ -3,7 +3,9 @@ import type {GardenState} from '../lib/types';
 import type {GardenScene} from './scene';
 
 export type WorldView={x:number;y:number;zoom:number;width:number;height:number};
-export type ViewBridge={view?:WorldView;scene?:GardenScene};
+export type TouchPoint={x:number;y:number};
+export type TouchTargets={shontu?:TouchPoint;boombox?:TouchPoint};
+export type ViewBridge={view?:WorldView;scene?:GardenScene;paintTouches?:(targets:TouchTargets)=>void};
 type Props={state:GardenState;now:number;bridge:ViewBridge;onError:()=>void};
 
 export default function PhaserGarden({state,now,bridge,onError}:Props){
@@ -15,7 +17,7 @@ export default function PhaserGarden({state,now,bridge,onError}:Props){
   let destroy:(()=>void)|undefined;
   void import('./scene').then(({mountGarden})=>{
    if(disposed||!host.current)return;
-   const mounted=mountGarden(host.current,()=>latest.current,()=>bridge.view,onError);
+   const mounted=mountGarden(host.current,()=>latest.current,()=>bridge.view,onError,targets=>bridge.paintTouches?.(targets));
    bridge.scene=mounted.scene;
    destroy=mounted.destroy;
   }).catch(()=>{if(!disposed)onError();});

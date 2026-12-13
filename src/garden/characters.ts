@@ -6,12 +6,13 @@ import {clockState} from '../lib/clock.mjs';
 import type {GardenState,Seed} from '../lib/types';
 import {iso,groundPoint,scenery,decorSlots,grid,pondRadius,spots,retiredSpots,decorationRadius,spotById} from './world.ts';
 import {isActiveFlower,flowerExpiresAt} from '../lib/flowers.ts';
+import {benchScoot,DedicationMoves,PassingWave} from './gardenTouches.ts';
 export type Person='labib'|'mehezad';
 export type Pose='idle'|'walk'|'sit'|'plant'|'water'|'sad'|'smoke';
 export type Direction='se'|'sw'|'ne'|'nw';
 export type Point={u:number;v:number};
 export type Gesture='lookout'|'light'|'smoking'|'surprised'|'hurry'|'scold'|'bonk'|'snatch'|'throw'|'embarrassed';
-export type CharacterPose={person:Person;pose:Pose;direction:Direction;frame:number;x:number;y:number;depth:number;hearts:boolean;gesture?:Gesture;gestureTime?:number;boombox?:boolean;idleHeart?:boolean;moment?:MomentPose;catPose?:HumanCatPose};
+export type CharacterPose={person:Person;pose:Pose;direction:Direction;frame:number;x:number;y:number;depth:number;hearts:boolean;gesture?:Gesture;gestureTime?:number;boombox?:boolean;idleHeart?:boolean;moment?:MomentPose;catPose?:HumanCatPose;touch?:{pose:'shoe-tap'|'speaker-tilt'|'passing-wave';frame:number}};
 type Job={key:string;seedId:string;kind:'plant'|'water';spot:number;time:number};
 type Actor={person:Person;point:Point;direction:Direction;pose:Pose;route:Point[];goal:string;queue:Job[];job:Job|null;holdUntil:number;blocked:boolean;retryAt:number};
 type Activity={target:Point;goal:string;rest?:Pose;seat?:Point;speed?:number};
@@ -175,6 +176,8 @@ export class CharacterDirector{
  private outerMask=0;
  private nextOuterExpiry=Infinity;
  private boxStage:"house"|"bench"="house";
+ private dedicationMoves=new DedicationMoves();
+ private wave=new PassingWave(now=>hash(Math.floor(now/80))/4294967296);
  private rainSmokeAt=0;
  private bench=scenery.find(s=>s.name==='bench')!;
 
@@ -196,6 +199,7 @@ export class CharacterDirector{
   if(this.scene)this.nextSmokeAt=(this.lastNow??0)+smokingCooldown;
   this.scene=null;
   this.lastNow=null;
+  this.wave.reset();
   this.resetTrail();
  }
 
@@ -338,12 +342,24 @@ export class CharacterDirector{
  }
  update(state:GardenState,now:number,elapsed:number,reduced=false):CharacterPose[]{
   const pair=this.updatePeople(state,now,elapsed,reduced);
-  if(!reduced&&!this.catHouse.has('kitten')){
-   const free=!state.angryMode&&!state.boombox&&!this.scene&&!this.moments.active&&!this.cat.reserved&&
+  if(!reduced){
+   const free=!state.noDataMode&&!state.angryMode&&!state.boombox&&!this.scene&&!this.moments.active&&!this.cat.reserved&&
     !this.actors.some(a=>a.job||a.queue.length);
-   this.kitten.step(now,Math.max(0,Math.min(elapsed,.2)),this.map,pair,this.cat,free);
+   this.wave.step(now,pair,free);
+   if(!this.catHouse.has('kitten'))this.kitten.step(now,Math.max(0,Math.min(elapsed,.2)),this.map,pair,this.cat,free);
+   if(state.boombox)this.dedicationMoves.step(now,!!state.musicPlaying&&!state.noDataMode,pair);
+   else this.dedicationMoves.reset();
   }
   return pair;
+ }
+ private benchPosition(actor:Actor,other:Actor,box=false){
+  const partner=(a:Actor)=>{
+   const labib=a===this.labib;
+   return {...iso(a.point.u,a.point.v),person:a.person,seated:a.pose==='sit'&&a.goal.startsWith('bench-'),
+    approaching:a.goal.startsWith('bench-')&&!a.blocked,seat:{x:this.bench.x+(box?labib?-9:9:labib?-14:7),y:this.bench.y+(box?3:labib?-5:5)}};
+  };
+  const first=partner(actor);
+  return {x:first.x+benchScoot(first,partner(other)),y:first.y};
  }
  private updatePeople(state:GardenState,now:number,elapsed:number,reduced:boolean):CharacterPose[]{
   if(elapsed>1||this.lastNow!==null&&Math.abs(now-this.lastNow-elapsed*1000)>5000)this.pause();
@@ -443,7 +459,7 @@ export class CharacterDirector{
     if(!a.route.length)this.boxStage='bench';
    }else seat(a,-.5);
    return visible.map((actor,index)=>{
-    const p=iso(actor.point.u,actor.point.v);
+    const p=this.benchPosition(actor,actor===a?b:a,true);
     return {person:actor.person,...p,depth:actor.pose==='sit'?this.bench.y+1+index*.1:p.y,pose:actor.pose,direction:actor.direction,frame:actor.pose==='walk'?Math.floor(now/150)%4:0,hearts:false,boombox:actor===a&&this.boxStage==='bench'};
    });
   }
@@ -563,8 +579,8 @@ export class CharacterDirector{
   const idleHeart=!this.storm&&!scene&&!a.job&&!b.job&&a.pose==='idle'&&b.pose==='idle'&&
    distance(a.point,b.point)<34&&now-this.stoppedAt>600&&now-this.stoppedAt<1850&&Math.floor(phase/13)%3===2;
   return visible.map((character,index)=>{
-   const p=iso(character.point.u,character.point.v);
    const bench=character.pose==='sit'&&character.goal.startsWith('bench-');
+   const p=bench&&!this.storm?this.benchPosition(character,character===a?b:a):iso(character.point.u,character.point.v);
    const frame=character.pose==='smoke'?Math.floor(now/700)%4:character.pose==='walk'?Math.floor(now/150)%4:
     character.pose==='plant'||character.pose==='water'?Math.floor(now/280)%4:0;
    return {person:character.person,pose:character.pose,direction:character.direction,frame,...p,

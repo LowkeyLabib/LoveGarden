@@ -131,7 +131,7 @@ export function BoomboxPlayer({song,close,onPlaying,receive,notify}:{song:Song;c
   const finish=(message?:string)=>{
    if(!active)return;
    if(heard)publish(false);
-   active=false;clearAttempt();
+   active=false;clearAttempt();clearTimeout(bannerTimer);
    player.pause();onPlaying(false);
    if(authorized)receive({id:song.id,token,action:'finish'});
    if(message)notify(message);
@@ -139,7 +139,7 @@ export function BoomboxPlayer({song,close,onPlaying,receive,notify}:{song:Song;c
   };
   const interrupt=()=>{
    if(!active||player.ended)return;
-   attempting=false;request++;clearAttempt();
+   attempting=false;request++;clearAttempt();clearTimeout(bannerTimer);
    position=Math.max(position,player.currentTime);
    player.pause();onPlaying(false);publish(false);setStatus('interrupted');
   };
@@ -148,18 +148,25 @@ export function BoomboxPlayer({song,close,onPlaying,receive,notify}:{song:Song;c
    clearAttempt();attemptTimer=window.setTimeout(interrupt,10000);
   };
   const keep=()=>void rpc('dedication_receipt',{p_id:song.id,p_token:token,p_action:'keep'}).catch(()=>{});
+  const showTitle=()=>{
+   if(!active||!scenePlaying||player.paused||player.ended||document.visibilityState!=='visible')return;
+   setStatus('playing');
+   clearTimeout(bannerTimer);
+   bannerTimer=window.setTimeout(()=>setStatus(s=>s==='playing'?'waiting':s),5000);
+  };
   player.onplaying=()=>{
    if(!active||!attempting){player.pause();return;}
+   const wasPlaying=scenePlaying,first=!heard;
    clearAttempt();onPlaying(true);
-   if(!heard){
+   if(first){
     heard=true;
     receive({id:song.id,token,action:'confirm'});
     keepTimer=window.setInterval(keep,30*60*1000);
     sceneTimer=window.setInterval(refreshScene,10000);
-    setStatus('playing');
-    bannerTimer=window.setTimeout(()=>setStatus(s=>s==='playing'?'waiting':s),5000);
-   }else setStatus('waiting');
+   }
    publish(true);
+   if(first)showTitle();
+   else if(!wasPlaying)setStatus('waiting');
   };
   player.ontimeupdate=()=>{if(!player.paused)position=player.currentTime;};
   player.onended=()=>finish();
@@ -196,11 +203,13 @@ export function BoomboxPlayer({song,close,onPlaying,receive,notify}:{song:Song;c
   }
   actions.current={resume:()=>{if(authorized&&!needsSource)play();else void prepare();},dismiss:()=>finish()};
   window.addEventListener('boombox-seated',prepare,{once:true});
+  window.addEventListener('boombox-show-title',showTitle);
   const timer=window.setTimeout(prepare,45000);
   return ()=>{
    active=false;clearTimeout(timer);clearAttempt();clearTimeout(bannerTimer);clearInterval(keepTimer);clearInterval(sceneTimer);
    window.removeEventListener('online',refreshScene);document.removeEventListener('visibilitychange',refreshScene);
    window.removeEventListener('boombox-seated',prepare);
+   window.removeEventListener('boombox-show-title',showTitle);
    player.onended=player.onerror=player.onplaying=player.onpause=player.ontimeupdate=player.onwaiting=null;
    player.pause();fade.dispose();player.removeAttribute('src');player.load();onPlaying(false);
   };

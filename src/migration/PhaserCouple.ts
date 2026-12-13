@@ -7,6 +7,8 @@ import {CharacterTimeline} from '../garden/characterTimeline';
 import {gestureFrame,wardrobeLayers,poses,directions} from '../garden/characterFrames';
 import type {CharacterPose,Person} from '../garden/characters';
 import type {GardenState} from '../lib/types';
+import type {TouchTargets} from './PhaserGarden';
+import {rainUmbrella} from '../garden/gardenTouches';
 
 const people:Person[]=['labib','mehezad'];
 const styles=new Set(fashion.styles);
@@ -60,6 +62,7 @@ export class PhaserCouple {
  private supportingHands:Phaser.GameObjects.Graphics;
  private cat:Phaser.GameObjects.Image;
  private kitten:Phaser.GameObjects.Image;
+ private kittenPetal:Phaser.GameObjects.Image;
  private boxReady=false;
  private timeline=new CharacterTimeline();
  private outfits:Record<Person,string[]>={labib:[],mehezad:[]};
@@ -70,10 +73,11 @@ export class PhaserCouple {
  private localNow=0;
  private refresh=true;
  private reduced=false;
- constructor(private scene:Phaser.Scene){
+ constructor(private scene:Phaser.Scene,private paintTouches:(targets:TouchTargets)=>void){
   this.supportingHands=scene.add.graphics();
   this.cat=scene.add.image(0,0,'shontu',0).setOrigin(.5,49/56).setScale(.85);
   this.kitten=scene.add.image(0,0,'kitten',0).setOrigin(.5,30/36).setScale(.5);
+  this.kittenPetal=scene.add.image(0,0,'petal').setVisible(false);
   const tex=scene.textures.get('couple');
   for(const [name,f] of Object.entries(atlas.frames))tex.add(name,0,f.x,f.y,f.w,f.h);
   this.actors={labib:actor(scene,'labib'),mehezad:actor(scene,'mehezad')};
@@ -87,6 +91,10 @@ export class PhaserCouple {
   });
  }
  get wildlife(){return this.timeline.cat(this.serverNow+performance.now()-this.localNow,this.reduced);}
+ peekAtShontu(){
+  this.timeline.peekAtShontu(this.serverNow+performance.now()-this.localNow,this.reduced);
+  this.refresh=true;
+ }
  private pause(){this.timeline.pause();this.refresh=true;}
  private loaded(key:string){if(this.loading.delete(key))this.refresh=true;}
  private failed(file:Phaser.Loader.File){this.loading.delete(file.key);}
@@ -106,7 +114,7 @@ export class PhaserCouple {
   if(this.loading.size&&!this.scene.load.isLoading())this.scene.load.start();
  }
  update(reduced:boolean){
-  if(!this.state||reduced&&this.reduced&&!this.refresh&&!this.loading.size)return;
+  if(!this.state||reduced&&this.reduced&&!this.refresh&&!this.loading.size&&!this.timeline.isPeeking)return;
   this.reduced=reduced;
   const now=this.serverNow+performance.now()-this.localNow;
   const current=this.timeline.sample(this.state,now,reduced);
@@ -114,9 +122,13 @@ export class PhaserCouple {
   const cat=this.timeline.cat(now,reduced);
   const kitten=this.timeline.kitten(now,reduced);
   this.kitten.setPosition(Math.round(kitten.x),Math.round(kitten.y)).setDepth(kitten.depth).setFlipX(kitten.flip).setFrame(kitten.cell);
+  this.kittenPetal.setVisible(!!kitten.petal);
+  if(kitten.petal)this.kittenPetal.setPosition(Math.round(kitten.petal.x),Math.round(kitten.petal.y)).setAlpha(kitten.petal.opacity).setDepth(kitten.depth+.05);
   this.supportingHands.clear().setDepth(cat.depth+.1);
   this.cat.setVisible(true).setPosition(Math.round(cat.x-cat.lift*.3),Math.round(cat.y-cat.lift)).setDepth(cat.depth)
    .setFrame(catFrames.indexOf(cat.art)*16+directions.indexOf(cat.direction)*4+cat.frame);
+  const targets:TouchTargets={};
+  if(this.timeline.shontuIsSleeping(now,reduced))targets.shontu={x:this.cat.x,y:this.cat.y-9};
   for(const person of people){
    const a=this.actors[person],p=current.find(p=>p.person===person);
    a.group.setVisible(!!p);
@@ -141,14 +153,15 @@ export class PhaserCouple {
    });
    drawExpression(a.effects,p,now,reduced);
    if(p.boombox){
-    const g=a.effects, y=p.pose==='sit'?-6:-12;
-    g.fillStyle(0x342d38).fillRect(5,y,16,9).fillRect(9,y-3,7,3);
-    g.fillStyle(0xc9a780).fillRect(6,y+1,14,6);
-    g.fillStyle(0x494253).fillRect(7,y+2,4,4).fillRect(15,y+2,4,4);
+    const g=a.effects, boxY=p.pose==='sit'?-6:-12;
+    g.fillStyle(0x342d38).fillRect(5,boxY,16,9).fillRect(9,boxY-3,7,3);
+    g.fillStyle(0xc9a780).fillRect(6,boxY+1,14,6);
+    g.fillStyle(0x494253).fillRect(7,boxY+2,4,4).fillRect(15,boxY+2,4,4);
     if(this.state.musicPlaying){
+     targets.boombox={x:x+13,y:y+boxY+3};
      const rise=reduced?4:Math.floor(now/150)%12;
-     g.fillStyle(0xffe5a7,1-rise/20).fillRect(21,y-3-rise,3,2).fillRect(23,y-7-rise,1,5).fillRect(24,y-7-rise,2,1);
-     g.fillStyle(0xf5a8ae).fillRect(12,y+2,2,reduced?2:1+Math.floor(now/190)%3);
+     g.fillStyle(0xffe5a7,1-rise/20).fillRect(21,boxY-3-rise,3,2).fillRect(23,boxY-7-rise,1,5).fillRect(24,boxY-7-rise,2,1);
+     g.fillStyle(0xf5a8ae).fillRect(12,boxY+2,2,reduced?2:1+Math.floor(now/190)%3);
     }
     if(p.pose==='sit'&&current.every(actor=>actor.pose==='sit')&&!this.boxReady){
      this.boxReady=true;window.dispatchEvent(new Event('boombox-seated'));
@@ -157,9 +170,7 @@ export class PhaserCouple {
    if(!this.state.boombox)this.boxReady=false;
    if(this.state.angryMode&&!this.state.boombox&&person==='mehezad'&&p.pose==='sit'){
     const g=a.effects;
-    g.fillStyle(0xa99583).fillRect(9,-33,1,20);
-    g.fillStyle(0x564863).fillRect(-5,-33,29,3).fillRect(-2,-36,23,4).fillRect(2,-39,15,4);
-    g.fillStyle(0x9c83aa).fillRect(5,-40,8,2).fillRect(1,-36,7,3);
+    for(const [x,y,w,h,color] of rainUmbrella)g.fillStyle(color).fillRect(x,y,w,h);
    }
    if(p.pose==='smoke'){
     const rise=reduced?3:Math.floor(now/300)%8;
@@ -169,5 +180,6 @@ export class PhaserCouple {
     this.supportingHands.fillStyle(person==='labib'?0xf5d2b1:0xf8d6c3).fillRect(x+5,y-12,4,2).fillRect(x+13,y-13,3,2);
    }
   }
+  this.paintTouches(targets);
  }
 }

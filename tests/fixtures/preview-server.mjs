@@ -32,7 +32,8 @@ await db.query("insert into public.wallets(user_id,balance) values($1,1500)",[ca
 const orphan='90000000-0000-0000-0000-000000000001.mp3';
 await db.exec("update private.dedication_cleanup_window set ready_at=clock_timestamp()-interval '1 hour'");
 await db.query("insert into storage.objects(bucket_id,name,created_at) values('dedications',$1,now()-interval '8 days')",[orphan]);
-fileMap.set('dedications/'+orphan,{bytes:await readFile(resolve('public/audio/soundtrack/window-at-one.mp3')),mime:'audio/mpeg'});
+const sampleTrack={bytes:await readFile(resolve('public/audio/soundtrack/window-at-one.mp3')),mime:'audio/mpeg'};
+fileMap.set('dedications/'+orphan,sampleTrack);
 
 const tables=new Set('seeds gifts garden_flowers garden_gifts flower_content gift_content boombox_scene decorations store_catalog profiles fashion_catalog fashion_variants fashion_ownership character_wardrobe inventory wallets point_transactions'.split(' '));
 const rpcs=new Set('garden_clock plant_seed hide_gift water_seed open_memory remove_seed purchase place_decoration purchase_fashion equip_fashion set_angry_mode set_rainbow_mode set_no_data_mode queue_mp3 dedication_offer authorize_dedication dedication_receipt publish_boombox_scene listen_to_dedication ack_mp3 boombox_history_page dedication_cleanup_candidates'.split(' '));
@@ -90,6 +91,16 @@ function binary(req,res,{bytes,mime}){
 const server=createServer(async(req,res)=>{
  try{
   const url=new URL(req.url,'http://'+host+':'+port),path=decodeURIComponent(url.pathname),account=lookup(req);
+  if(path==='/__touches/dedication'&&req.method==='POST'&&process.env.LOVEGARDEN_TOUCHES_PREVIEW==='1'){
+   if(account?.id!==gardener)return fail(res,403,'Use the preview gardener account');
+   const name=randomUUID()+'.mp3';
+   await database(account,()=>db.transaction(async tx=>{
+    await tx.query("insert into storage.objects(bucket_id,name) values('dedications',$1)",[name]);
+    await tx.query('select public.queue_mp3($1,$2)',[name,'Window at One']);
+   }));
+   fileMap.set('dedications/'+name,sampleTrack);
+   return json(res,200,{queued:true});
+  }
   if(path==='/auth/v1/token'){
    const input=await body(req);
    if(url.searchParams.get('grant_type')==='refresh_token'){

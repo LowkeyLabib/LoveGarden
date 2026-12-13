@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import atlas from '../garden/atlas.json';
-import type {WorldView} from './PhaserGarden';
+import type {TouchTargets,WorldView} from './PhaserGarden';
 import {previewLight} from './preview';
 import {gardenBounds,iso,scenery,spots} from '../garden/world';
 import {clockState} from '../lib/clock.mjs';
@@ -29,7 +29,7 @@ export class GardenScene extends Phaser.Scene {
  private nextFlash=0;
  private storm=false;
  private motion=window.matchMedia('(prefers-reduced-motion: reduce)');
- constructor(private snapshot:Snapshot,private view:()=>WorldView|undefined,private fallback:()=>void){super('garden');}
+ constructor(private snapshot:Snapshot,private view:()=>WorldView|undefined,private fallback:()=>void,private paintTouches:(targets:TouchTargets)=>void){super('garden');}
  preload(){
   this.load.once(Phaser.Loader.Events.FILE_LOAD_ERROR,this.fallback);
   this.load.image('ground','/art/phaser-meadow.png');
@@ -83,7 +83,7 @@ export class GardenScene extends Phaser.Scene {
   }
   const b=gardenBounds;
   this.veil=this.add.rectangle(b.x+b.width/2,b.y+b.height/2,b.width+4000,b.height+2000,0x27355f).setDepth(2000);
-  this.couple=new PhaserCouple(this);
+  this.couple=new PhaserCouple(this,this.paintTouches);
   this.weather=this.add.graphics().setDepth(3000);
   const initial=this.view();
   if(initial)this.setView(initial);
@@ -129,6 +129,7 @@ export class GardenScene extends Phaser.Scene {
   if(this.scale.width!==w||this.scale.height!==h)this.scale.resize(w,h);
   this.cameras.main.setZoom(view.zoom).centerOn(view.x,view.y);
  }
+ peekAtShontu(){this.couple?.peekAtShontu();}
  update(time:number){
   this.couple?.update(this.motion.matches);
   const g=this.weather;
@@ -173,8 +174,8 @@ export class GardenScene extends Phaser.Scene {
   }
  }
 }
-export function mountGarden(host:HTMLDivElement,snapshot:Snapshot,view:()=>WorldView|undefined,fallback:()=>void){
- const scene=new GardenScene(snapshot,view,fallback);
+export function mountGarden(host:HTMLDivElement,snapshot:Snapshot,view:()=>WorldView|undefined,fallback:()=>void,paintTouches:(targets:TouchTargets)=>void){
+ const scene=new GardenScene(snapshot,view,fallback,paintTouches);
  const game=new Phaser.Game({type:Phaser.AUTO,parent:host,transparent:true,pixelArt:true,roundPixels:true,
   scale:{mode:Phaser.Scale.NONE,width:Math.max(1,host.clientWidth),height:Math.max(1,host.clientHeight)},
   input:{keyboard:false,mouse:false,touch:false,gamepad:false},audio:{noAudio:true},

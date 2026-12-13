@@ -5,6 +5,8 @@ import json
 root=Path(__file__).parent
 ink='#776e71';cap='#322f37';dark='#292731';white='#faf4df';light='#fffbea';mid='#dedbd0';shade='#b9bab8';pink='#d99997'
 def cell(action,view,f):
+ peek=action.endswith('-peek')
+ if peek:action=action.removesuffix('-peek')
  w,h,head,leg=9,7,6,3
  pace=[0,1,0,-1][f]
  pose=3 if action in ('belly','rub','flop') else 2 if action in ('loaf','curl','side','stalk','wiggle','pounce','lap','carry','stretch') else 1 if action in ('sit','groom','wash','yawn','alert','confused','pet','squirm') else 0
@@ -67,14 +69,19 @@ def cell(action,view,f):
   ex=hx+sign*(head//2);ry=3+(sign==-1)
   oval(ex,hy-3,head//2-1,ry,cap)
   d.line((ex-1,hy-4,ex,hy-5),fill='#514953')
- if not rear:
-  off=3 if side else 1 if iso else 0
+ if not rear or peek:
+  off=3 if side else 1 if iso or rear else 0
   for dx in ([3] if side else [-3,3]):
    x=hx+dx+off;y=hy+1
+   if peek and dx>0 and f in (1,2):
+    oval(x,y-1,1,2,dark);d.point((x,y-1),fill='#d4bd79');d.point((x,y-2),fill=light)
+    continue
+   if rear:continue
    d.line((x-1,y,x+1,y+(dx>0)),fill=dark)
    if pose<2:d.point((x,y+1),fill='#6d715b')
-  nx=hx+off+(2 if side else 0)
-  d.line((nx-1,hy+3,nx+1,hy+3),fill=pink);d.point((nx,hy+4),fill='#aa777d')
+  if not rear:
+   nx=hx+off+(2 if side else 0)
+   d.line((nx-1,hy+3,nx+1,hy+3),fill=pink);d.point((nx,hy+4),fill='#aa777d')
  if rear and pose!=3 and action!='curl':tail([(cx,cy+3),(cx+1,cy+h-1),(cx+7,cy+h),(cx+10,cy+h-3)])
  if action=='wash':paw(hx+4,hy+3-f)
  if action=='groom':paw(hx-2,hy+5);d.point((hx,hy+4),fill=pink)
@@ -86,13 +93,14 @@ def cell(action,view,f):
   d=ImageDraw.Draw(im)
  if action in ('pet','rub','lap') and f==2:
   d.line((35,29,36,28),fill='#c3bca7')
- if action in ('belly','curl','side') and f==3:
+ if action in ('belly','curl','side') and f==3 and not peek:
   d.line((32,19,34,19,32,21,34,21),fill='#d8d8cd')
  if action=='confused':d.line((hx+2,hy-1,hx+4,hy-2),fill=ink)
  if action=='alert' and not rear:oval(hx+2,hy+1,1,1,dark)
  if action=='flop':im=im.rotate([72,48,22,0][f],resample=Image.Resampling.NEAREST,center=(24,39),translate=(0,-[5,4,3,0][f]))
  return im
 actions='sit walk run belly curl side loaf flop stretch yawn groom wash stalk alert wiggle pounce confused pet rub carry lap squirm'.split()
+actions.extend(f'{action}-peek' for action in ('belly','curl','side','loaf'))
 sheet=Image.new('RGBA',(48*16,56*len(actions)))
 for row,action in enumerate(actions):
  for direction in range(4):
