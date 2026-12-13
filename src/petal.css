@@ -6,7 +6,7 @@
  height:100svh;display:grid;grid-template-columns:var(--rail) minmax(0,1fr);grid-template-rows:var(--mast) minmax(0,1fr);
  grid-template-areas:"mast mast" "rail stage";background:var(--petal-bg);color:var(--petal-ink);font-family:var(--petal-body);overflow:hidden;
 }
-.shell button{font:inherit;color:inherit}
+:where(.shell) button{font:inherit}
 .shell button:focus-visible,.shell a:focus-visible{outline:3px solid #a8519a;outline-offset:2px}
 
 /* Header */
@@ -53,7 +53,7 @@
 .hud-status-text{min-width:0;display:flex;flex-direction:column;padding-right:4px}
 .hud-status-text small{font-size:11px;font-weight:600;color:var(--petal-muted)}
 .hud-status-text strong{font:600 15px/1.2 var(--petal-head);letter-spacing:-.3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.hud-primary{flex:none;display:flex;align-items:center;gap:7px;min-height:42px;padding:0 16px;border:0;border-radius:21px;background:var(--petal-accent);color:#fff!important;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap}
+.hud-primary{flex:none;display:flex;align-items:center;gap:7px;min-height:42px;padding:0 16px;border:0;border-radius:21px;background:var(--petal-accent);color:#fff;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap}
 .hud-primary:disabled{opacity:.6;cursor:default}
 .hud-zoom{right:12px;bottom:12px;padding:2px}
 .hud-zoom button{width:38px;height:38px;display:grid;place-items:center;border:0;border-radius:50%;background:none;cursor:pointer}
@@ -86,11 +86,12 @@
  .stage{border:0;border-radius:0}
  .hud-clock{top:10px;left:10px}
  .hud-actions{top:10px;right:10px;flex-direction:column}
- .hud-zoom{display:none}
+ .hud-zoom{right:10px;bottom:70px}
+ .hud-zoom button{width:44px;height:44px}
  .hud-status{left:10px;right:10px;bottom:10px;max-width:none}
  .hud-status-text strong{font-size:14px}
  .hud-primary{padding:0 13px}
- .hud-hint{bottom:76px}.hud-hint span:first-child{display:none}.hud-hint span+span{display:inline}
+ .hud-hint{bottom:128px}.hud-hint span:first-child{display:none}.hud-hint span+span{display:inline}
  .hud-placement{top:10px;max-width:calc(100% - 70px);left:10px;transform:none}
  .toast{bottom:calc(140px + env(safe-area-inset-bottom))}
  .connection-error,.update-banner{top:calc(var(--mast) + 60px)}
@@ -102,7 +103,8 @@
 
 /* Petal components, shared by every dialog, form and store. */
 .primary,.buy-button{background:#a93866;border:1px solid #a93866;color:#fff;box-shadow:0 3px 10px #a9386630;border-radius:22px;font-weight:700}
-.primary:hover:not(:disabled),.buy-button:hover:not(:disabled){background:#962f59;border-color:#962f59}
+.primary:hover:not(:disabled),.buy-button:hover:not(:disabled),.hud-primary:hover:not(:disabled){background:#962f59;border-color:#962f59}
+.primary:active:not(:disabled),.buy-button:active:not(:disabled),.hud-primary:active:not(:disabled){background:#792245;border-color:#792245}
 .buy-button:disabled{background:#f9dfeb;border-color:#ead7e0;color:#8a6476;box-shadow:none;opacity:1}
 .secondary{background:#fffefe;border:1px solid #ead7e0;color:#a93866;border-radius:22px;box-shadow:none}
 .secondary:hover:not(:disabled){background:#fcf0f5;border-color:#d9a9bf}
@@ -112,3 +114,9 @@
 .toast{background:#fffefef2;border-color:#ead7e0;color:#382632}.toast>svg{color:#a93866}
 .history-heading,.dedication-list li>div{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .history-heading h3{margin:0}.dedication-list{list-style:none;padding:0;margin:0}.dedication-list li{padding:14px 0;border-top:1px solid var(--petal-line)}.dedication-list strong{overflow-wrap:anywhere}.dedication-list span{flex:none;color:var(--petal-accent);font-size:12px;font-weight:650}.dedication-list small{display:block;color:var(--petal-muted);margin-top:5px}
+
+.fashion-preview-button{width:100%;min-height:40px;padding:6px 12px;margin:4px 0}
+.fashion-preview-button[aria-pressed=true]{background:var(--petal-soft);border-color:var(--petal-accent)}
+.dedication-recovery{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px;max-width:calc(100% - 24px)}
+.dedication-recovery button{min-height:44px;background:var(--petal-soft);color:var(--petal-accent);border-radius:12px;padding:4px 10px;font-weight:700}
+.spotify iframe{width:100%;max-width:100%}

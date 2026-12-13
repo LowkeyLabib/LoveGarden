@@ -14,7 +14,7 @@ export function useCharacters(state:GardenState,now:number,enabled=true){
   const motion=window.matchMedia('(prefers-reduced-motion: reduce)');let handle=0,last=performance.now(),disposed=false;
   const paint=(time:number)=>{
    const latest=current.current;
-   setPoses(director.current!.sample(latest.state,latest.now+time-latest.local,motion.matches,true));
+   setPoses(director.current!.sample(latest.state,latest.now+time-latest.local,motion.matches));
    last=time;
   };
   const tick=(time:number)=>{if(disposed)return;if(time-last>=characterStepMs)paint(time);handle=requestAnimationFrame(tick);};

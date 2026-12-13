@@ -1,31 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readdir, readFile } from 'node:fs/promises';
-import { PGlite } from '@electric-sql/pglite';
+import { readFile } from 'node:fs/promises';
+import {fixtureDatabase,fixtureRole,gardener,caretaker,stranger} from './fixtures/isolated-db.mjs';
 import { daylightTotal, EPOCH } from '../src/lib/clock.mjs';
 import {decorSlots, pondSpots, retiredSpots} from '../src/garden/world.ts';
-const gardener='10000000-0000-0000-0000-000000000001',caretaker='10000000-0000-0000-0000-000000000002',stranger='10000000-0000-0000-0000-000000000003';
 const flower='20000000-0000-0000-0000-000000000001',gift='30000000-0000-0000-0000-000000000001',purchase='40000000-0000-0000-0000-000000000001';
 test('PostgreSQL permissions, private storage, atomic rewards and purchases',async t=>{
- const db=new PGlite();await db.waitReady;
- // These are only platform fixtures. All app tables, policies and functions are the actual migration.
- await db.exec(`create role anon nologin; create role authenticated nologin;
- create schema auth; create table auth.users(id uuid primary key);
- create table auth.sessions(id uuid primary key,user_id uuid not null,created_at timestamptz not null);
- create function auth.jwt() returns jsonb language sql stable as $$select jsonb_build_object('session_id',nullif(current_setting('request.jwt.claim.session_id',true),''))$$;
- create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
- grant usage on schema public,auth to anon,authenticated; grant execute on function auth.uid() to anon,authenticated;
- create schema storage;
- create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
- create table storage.objects(id uuid primary key default gen_random_uuid(),bucket_id text,name text);
- alter table storage.objects enable row level security;
- grant usage on schema storage to anon,authenticated; grant select,insert,delete on storage.objects to anon,authenticated;
- insert into auth.users values('${gardener}'),('${caretaker}'),('${stranger}');`);
- for(const migration of (await readdir('supabase/migrations')).filter(f=>f.endsWith('.sql')).sort())await db.exec((await readFile(`supabase/migrations/${migration}`,'utf8')).replace(/^\uFEFF/,''));
- await db.exec(`insert into public.profiles values('${gardener}','GARDENER'),('${caretaker}','CARETAKER');`);
- const as=async(user,role='authenticated')=>{await db.exec('reset role');await db.query("select set_config('request.jwt.claim.sub',$1,false)",[user||'']);await db.exec(`set role ${role}`);};
+ const db=await fixtureDatabase();
+ const as=(...args)=>fixtureRole(db,...args);
  const one=async(sql,params=[]) => (await db.query(sql,params)).rows[0];
- const plant=()=>db.query('select public.plant_seed($1,0,$2,$3,null,null,$4)',[flower,'rose','Only for us','']);
+ const plant=()=>db.query('select public.plant_seed($1,0,$2,$3,$4,$5,$6)',[flower,'rose','Only for us','https://open.spotify.com/track/0123456789012345678901',gardener+'/photo.jpg','A flower caption']);
  await t.test('guest and unassigned accounts cannot read private data or perform mutations',async()=>{
   await as(null,'anon');assert.equal((await one("select count(*)::int n from public.store_catalog where category='DECORATION' and placement_size=0")).n,10);
   await assert.rejects(()=>db.query('select * from public.flower_content'),/permission denied/);
@@ -37,20 +21,27 @@ test('PostgreSQL permissions, private storage, atomic rewards and purchases',asy
   await assert.rejects(()=>db.query('insert into public.profiles values($1,$2)',[stranger,'GARDENER']),/permission denied/);
  });
  await t.test('gardener can plant and hide gifts but cannot water, claim points or buy',async()=>{
-  await as(gardener);await plant();await plant();
+  await as(gardener);
+  await db.query("insert into storage.objects(bucket_id,name) values('memories',$1),('memories',$2)",[gardener+'/photo.jpg',gardener+'/gift.png']);
+  await plant();await plant();
   assert.equal((await one('select count(*)::int n from public.seeds')).n,1);
   await assert.rejects(()=>db.query('select public.water_seed($1)',[flower]),/caretaker/);
   await assert.rejects(()=>db.query('select public.purchase($1,$2)',['lantern',purchase]),/caretaker/);
   await assert.rejects(()=>db.query('update public.seeds set watered_at=now()'),/permission denied/);
-  await db.query('select public.hide_gift($1,0,$2,$3,null,null,$4)',[gift,'special','A special surprise','']);
+  await db.query('select public.hide_gift($1,0,$2,$3,$4,$5,$6)',[gift,'special','A special surprise','https://open.spotify.com/track/0123456789012345678901',gardener+'/gift.png','A gift caption']);
   assert.equal((await one('select public.open_memory($1,$2) result',[gift,'gift'])).result.awarded,0);
   assert.equal((await one('select claimed_at from public.gifts where id=$1',[gift])).claimed_at,null);
  });
  await t.test('private photos enforce both role and uploader folder',async()=>{
   const path=`${gardener}/photo.jpg`;
-  await as(gardener);await db.query('insert into storage.objects(bucket_id,name) values($1,$2)',['memories',path]);
+  await as(gardener);
+  assert.equal((await one('select caption from public.flower_content')).caption,'A flower caption');
+  assert.equal((await one('select caption from public.gift_content')).caption,'A gift caption');
+  assert.equal((await one('select count(*)::int n from storage.objects')).n,2);
   await assert.rejects(()=>db.query('insert into storage.objects(bucket_id,name) values($1,$2)',['memories',`${caretaker}/forged.jpg`]),/row-level security/);
-  await as(caretaker);assert.equal((await one('select count(*)::int n from storage.objects')).n,1);
+  await as(caretaker);assert.equal((await one('select count(*)::int n from storage.objects')).n,0);
+  assert.equal(await one('select message,spotify_url,caption,photo_path from public.flower_content where seed_id=$1',[flower]),undefined);
+  assert.equal(await one('select message,spotify_url,caption,photo_path from public.gift_content where gift_id=$1',[gift]),undefined);
   await assert.rejects(()=>db.query('insert into storage.objects(bucket_id,name) values($1,$2)',['memories',`${caretaker}/photo.jpg`]),/row-level security/);
   await as(stranger);assert.equal((await one('select count(*)::int n from storage.objects')).n,0);
   await as(null,'anon');assert.equal((await one('select count(*)::int n from storage.objects')).n,0);
@@ -63,10 +54,16 @@ test('PostgreSQL permissions, private storage, atomic rewards and purchases',asy
   await db.query('select public.water_seed($1)',[flower]);assert.deepEqual((await one('select watered_at from public.seeds where id=$1',[flower])).watered_at,first);
   await assert.rejects(()=>db.query('select public.open_memory($1,$2)',[flower,'flower']),/still growing/);
   await db.exec('reset role');await db.query("update public.seeds set watered_at=now()-interval '1 day' where id=$1",[flower]);await as(caretaker);
+  assert.equal(await one('select photo_path from public.flower_content where seed_id=$1',[flower]),undefined);
   const opened=await one('select public.open_memory($1,$2) result',[flower,'flower']);assert.equal(opened.result.awarded,10);assert.equal(opened.result.message,'Only for us');
+  assert.equal((await one('select caption,spotify_url from public.flower_content where seed_id=$1',[flower])).caption,'A flower caption');
+  assert.equal((await one('select count(*)::int n from storage.objects')).n,1);
+  assert.equal(await one('select photo_path from public.gift_content where gift_id=$1',[gift]),undefined);
   assert.equal((await one('select public.open_memory($1,$2) result',[flower,'flower'])).result.awarded,0);
   assert.equal((await one('select public.open_memory($1,$2) result',[gift,'gift'])).result.awarded,100);
   assert.equal((await one('select public.open_memory($1,$2) result',[gift,'gift'])).result.awarded,0);
+  assert.equal((await one('select caption,spotify_url from public.gift_content where gift_id=$1',[gift])).caption,'A gift caption');
+  assert.equal((await one('select count(*)::int n from storage.objects')).n,2);
   assert.equal((await one('select balance from public.wallets')).balance,110);
   assert.equal((await one('select count(*)::int n from public.point_transactions')).n,2);
   await assert.rejects(()=>db.query('insert into public.point_transactions(user_id,amount,reason,source_id) values($1,10000,$2,$3)',[caretaker,'gift',crypto.randomUUID()]),/permission denied/);
@@ -127,7 +124,7 @@ test('PostgreSQL permissions, private storage, atomic rewards and purchases',asy
   }
   assert.equal((await one('select balance from public.wallets')).balance,35);
   assert.equal((await one('select count(*)::int n from public.point_transactions')).n,3);
-  assert.equal((await one('select count(*)::int n from storage.objects')).n,1);
+  assert.equal((await one('select count(*)::int n from storage.objects')).n,2);
  });
  await t.test('fashion purchases and wardrobes preserve the shared economy and enforce each owner',async()=>{
   const soloRequest=crypto.randomUUID(),duplicateRequest=crypto.randomUUID(),matchRequest=crypto.randomUUID();
@@ -344,60 +341,114 @@ test('PostgreSQL permissions, private storage, atomic rewards and purchases',asy
   await as(gardener);await db.query('select public.remove_seed($1)',[legacy]);await as(caretaker);
   for(const slot of [11,28,29,30,31,null])await db.query('select public.place_decoration($1,$2)',[house,slot]);
  });
- await t.test('dedications survive failed starts and can only be consumed by the reserving caretaker player',async()=>{
-  const session=crypto.randomUUID(),a=crypto.randomUUID(),b=crypto.randomUUID(),path=crypto.randomUUID()+'.mp3';
-  const reserve=async token=>(await one('select public.reserve_mp3($1) result',[token])).result;
-  const ack=(token,file)=>db.query('select public.ack_mp3($1,$2)',[token,file]);
+ await t.test('dedication grants are once-only and late confirmation changes only the original history',async()=>{
+  const a=crypto.randomUUID(),b=crypto.randomUUID(),sessionA=crypto.randomUUID(),sessionB=crypto.randomUUID();
+  const files=Array.from({length:4},()=>crypto.randomUUID()+'.mp3');
+  const queue=(path,title)=>db.query('select public.queue_mp3($1,$2)',[path,title]);
+  const claim=token=>(one('select public.authorize_dedication($1,$2) result',[first.id,token])).then(r=>r.result);
+  const offer=async()=>(await one('select public.dedication_offer() result')).result;
   const history=async(before=null)=>(await db.query('select * from public.boombox_history_page($1)',[before])).rows;
+  const receive=(id,token,action='confirm')=>db.query('select public.dedication_receipt($1,$2,$3)',[id,token,action]);
   await db.exec('reset role');
-  await db.query("insert into auth.sessions values($1,$2,now()-interval '1 minute')",[session,caretaker]);
-  await db.query("select set_config('request.jwt.claim.session_id',$1,false)",[session]);
+  await db.query("insert into auth.sessions values($1,$2,now()-interval '1 minute'),($3,$2,now()-interval '1 minute')",[sessionA,caretaker,sessionB]);
   await as(gardener);
-  await db.query("insert into storage.objects(bucket_id,name) values('dedications',$1)",[path]);
-  await db.query("select public.queue_mp3($1,'Our song')",[path]);
-  assert.deepEqual((await history()).map(h=>[h.title,h.status,h.played_at]),[['Our song','queued',null]]);
+  for(const path of files)await db.query("insert into storage.objects(bucket_id,name) values('dedications',$1)",[path]);
+  await queue(files[0],'Our song');
+  await queue(files[0],'Our song after a retry');
   await db.query("select public.queue_boombox('abcdefghijk')");
-  await assert.rejects(()=>reserve(a),/caretaker/i);
-  await assert.rejects(()=>ack(a,path),/caretaker/i);
-  await assert.rejects(()=>db.query('select public.claim_boombox()'),/caretaker/i);
-  await as(caretaker);
-  await assert.rejects(()=>db.query("select public.queue_mp3($1,'Other song')",[path]),/gardener/i);
-  await assert.rejects(()=>db.query("select public.queue_boombox('abcdefghijk')"),/gardener/i);
-  assert.equal(await reserve(a),null);
+  assert.deepEqual((await history()).map(h=>[h.title,h.status]),[['Our song','queued']]);
+  await assert.rejects(()=>offer(),/caretaker/i);
+  await as(caretaker,'authenticated',sessionA);
+  assert.equal(await offer(),null);
+  await assert.rejects(()=>queue(files[0],'Other song'),/gardener/i);
   await db.exec('reset role');
-  await db.query("update auth.sessions set created_at=clock_timestamp() where id=$1",[session]);
-  await as(caretaker);
+  await db.query("update auth.sessions set created_at=clock_timestamp() where id in ($1,$2)",[sessionA,sessionB]);
+  await as(caretaker,'authenticated',sessionA);
   assert.equal((await one('select public.claim_boombox() result')).result,'abcdefghijk');
   assert.equal((await one('select public.claim_boombox() result')).result,null);
-  assert.equal((await reserve(a)).path,path);
-  assert.ok((await reserve(b)).retry_ms>0);
-  await ack(b,path);await ack(a,'wrong.mp3');
-  assert.equal((await reserve(a)).path,path);
-  await db.exec('reset role');await db.exec("update private.mp3_dedication set lease_until=now()-interval '1 second'");
-  await as(caretaker);assert.equal((await reserve(b)).path,path);
-  await ack(a,path);assert.equal((await reserve(b)).path,path);
-  await ack(b,path);await ack(b,path);assert.equal(await reserve(a),null);
+  const first=await offer();
+  assert.equal(first.path,files[0]);
+  await as(caretaker,'authenticated',sessionB);
+  assert.equal((await offer()).id,first.id);
+  await as(caretaker,'authenticated',sessionA);
+  assert.equal(await claim(a),true);
+  assert.equal(await claim(a),true);
+  assert.equal(await offer(),null);
+  assert.equal((await one('select public.reserve_mp3($1) result',[a])).result,null);
+  await as(caretaker,'authenticated',sessionB);
+  assert.equal(await claim(b),false);
+  assert.equal(await claim(a),false);
+  await receive(first.id,b);
+  await as(gardener);
+  assert.deepEqual((await history()).map(h=>h.status),['unconfirmed']);
+  await queue(files[1],'Second song');
+  await queue(files[2],'Third song');
+  await queue(files[1],'Retry for replaced song');
+  await queue(files[3],'Fourth song');
+  await as(caretaker,'authenticated',sessionB);
+  assert.equal(await offer(),null);
+  await receive(first.id,a,'finish');
+  await receive(first.id,a);
+  await as(gardener);
+  const entries=await history();
+  assert.deepEqual(entries.map(h=>[h.title,h.status]),[['Fourth song','queued'],['Third song','replaced'],['Second song','replaced'],['Our song','played']]);
+  await as(caretaker,'authenticated',sessionA);
+  await receive(first.id,a);
   await assert.rejects(()=>history(),/gardener/i);
   await as(gardener);
-  const [played,...others]=await history();
-  assert.equal(others.length,0);assert.equal(played.status,'played');assert.ok(played.played_at);
-  assert.deepEqual(Object.keys(played).sort(),['id','played_at','queued_at','status','title']);
-  await db.query("select public.queue_mp3($1,'Second song')",[path]);
-  await db.exec('reset role');
-  await db.query("update auth.sessions set created_at=clock_timestamp() where id=$1",[session]);
-  await as(caretaker);await reserve(a);
-  await as(gardener);await db.query("select public.queue_mp3($1,'Third song')",[path]);
-  assert.deepEqual((await history()).map(h=>h.status),['queued','replaced','played']);
-  await as(caretaker);await ack(a,path);await ack(a,path);
-  await as(gardener);await db.query("select public.queue_mp3($1,'Fourth song')",[path]);
-  const entries=await history();
-  assert.deepEqual(entries.map(h=>[h.title,h.status]),[['Fourth song','queued'],['Third song','replaced'],['Second song','played'],['Our song','played']]);
-  assert.deepEqual(await history(entries[2].id),[played]);
+  assert.deepEqual(await history(entries[2].id),[entries[3]]);
+  assert.deepEqual(await history(),entries);
   await assert.rejects(()=>db.query('select * from private.boombox_history'),/permission denied/);
   await as(stranger);await assert.rejects(()=>history(),/gardener/i);
-  await as(null,'anon');await assert.rejects(()=>reserve(a),/permission denied/);
+  await as(null,'anon');await assert.rejects(()=>offer(),/permission denied/);
   await assert.rejects(()=>history(),/permission denied/);
-  await assert.rejects(()=>ack(a,path),/permission denied/);
+ });
+
+ await t.test('dedication dry runs protect queued and playing audio and retain completed history',async()=>{
+  const paths=Array.from({length:6},()=>crypto.randomUUID()+'.mp3');
+  await db.exec('reset role');
+  await db.exec("update private.dedication_cleanup_window set ready_at=clock_timestamp()-interval '1 hour'");
+  for(const [index,path] of paths.entries())await db.query("insert into storage.objects(bucket_id,name,created_at) values('dedications',$1,now()-make_interval(days=>$2))",[path,index===0?1:10]);
+  const entries=[[paths[1],true,null,null],[paths[2],false,'2 hours',null],[paths[3],false,'-9 days','-8 days'],[paths[4],false,null,'-8 days']];
+  for(const [path,waiting,protect,finish] of entries){
+   if(waiting)await db.exec('update private.boombox_history set waiting=false where waiting');
+   await db.query("insert into private.boombox_history(title,queued_at,path,waiting,protected_until,finished_at) values('Fixture history',now()-interval '10 days',$1,$2,now()+$3::interval,now()+$4::interval)",[path,waiting,protect,finish]);
+  }
+  const candidates=async(apply)=>(await db.query('select path from public.dedication_cleanup_candidates($1)',[apply])).rows.map(r=>r.path).sort();
+  await as(caretaker);await assert.rejects(()=>candidates(false),/permission denied/);
+  await as(null,'service_role');
+  assert.deepEqual(await candidates(false),paths.slice(3).sort());
+  await db.exec('reset role');
+  assert.equal((await one('select count(*)::int n from private.dedication_cleanup_claims')).n,0);
+  await as(null,'service_role');assert.deepEqual(await candidates(true),paths.slice(3).sort());
+  await as(gardener);await assert.rejects(()=>db.query("select public.queue_mp3($1,'late upload')",[paths[5]]),/Upload missing/);
+  await db.exec('reset role');
+  // The Storage API remains responsible for object deletion. Simulate its successful response here.
+  await db.query("delete from storage.objects where bucket_id='dedications' and name=any($1::text[])",[paths.slice(3)]);
+  assert.equal((await one('select count(*)::int n from private.boombox_history where path=any($1::text[])',[paths.slice(3)])).n,2);
+  assert.equal((await one("select count(*)::int n from storage.objects where name=any($1::text[])",[paths.slice(0,3)])).n,3);
  });
  await db.close();
+});
+
+test('the dedication migration carries forward the waiting song and previous history',async()=>{
+ const path=crypto.randomUUID()+'.mp3',lease=crypto.randomUUID(),legacyPath=crypto.randomUUID()+'.mp3';
+ const db=await fixtureDatabase(async(filename,db)=>{
+  if(!filename.endsWith('_boombox_playback_and_cleanup.sql'))return;
+  await db.query("insert into private.mp3_dedication(slot,path,title,queued_at) values(true,$1,'Waiting before the update',now()-interval '1 minute')",[path]);
+  await db.query("insert into private.boombox_history(title,queued_at,played_at,replaced_lease,replaced_path) values('Confirmed earlier',now()-interval '1 day',now(),null,null),('Waiting for a legacy receipt',now()-interval '2 hours',null,$1,$2)",[lease,legacyPath]);
+ });
+ try{
+  await fixtureRole(db,gardener);
+  const history=async()=>(await db.query('select title,status from public.boombox_history_page(null)')).rows;
+  assert.deepEqual(await history(),[
+   {title:'Waiting before the update',status:'queued'},
+   {title:'Waiting for a legacy receipt',status:'unconfirmed'},
+   {title:'Confirmed earlier',status:'played'}
+  ]);
+  await fixtureRole(db,caretaker);
+  await db.query('select public.ack_mp3($1,$2)',[lease,legacyPath]);
+  await fixtureRole(db,gardener);
+  assert.equal((await history())[1].status,'played');
+ }finally{await db.close();}
 });

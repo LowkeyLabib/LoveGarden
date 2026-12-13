@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {CharacterDirector,WalkingMap} from '../src/garden/characters.ts';
+import {CharacterTimeline,characterStepMs} from '../src/garden/characterTimeline.ts';
 import {decorSlots} from '../src/garden/world.ts';
 const epoch=Date.parse('2026-01-01T00:00:00Z');
 const garden=()=>({seeds:[],gifts:[],decorations:[],catalog:[],inventory:[],transactions:[],fashion:{variants:[],equipped:[]},balance:0,role:'GUEST',epoch,serverTime:epoch,angryMode:false,rainbowMode:false,noDataMode:false});
@@ -92,4 +93,30 @@ test('viewers share rare smoking opportunities, both outcomes, and a close follo
  assert.ok(resumed.every(p=>!p.gesture));
  const fresh=new CharacterDirector().update(state,epoch+starts[1]+3000,0);
  assert.ok(fresh.every(p=>!p.gesture));
+});
+
+test('the server clock reconstructs shared walking, affectionate scenes and bench poses for late joins and resumes',()=>{
+ const state=garden(),rolling=new CharacterTimeline(),resumed=new CharacterTimeline(),seen=new Set();
+ for(let elapsed=0;elapsed<=720_000;elapsed+=characterStepMs){
+  const now=epoch+elapsed,pair=rolling.sample(state,now,false);
+  const mode=pair.some(p=>p.moment)?pair[0].moment.kind:pair.every(p=>p.pose==='sit')?'bench':pair.some(p=>p.pose==='walk')?'walk':'';
+  if(!mode||seen.has(mode))continue;
+  seen.add(mode);
+  const late=new CharacterTimeline().sample({...state,role:'CARETAKER'},now,false);
+  assert.deepEqual(late,pair);
+  resumed.pause();
+  assert.deepEqual(resumed.sample(state,now,false),pair);
+  if(seen.has('walk')&&seen.has('bench')&&seen.has('hug'))break;
+ }
+ assert.ok(seen.has('walk')&&seen.has('bench')&&[...seen].some(kind=>kind!=='walk'&&kind!=='bench'));
+});
+test('reduced-motion rain and boombox pose the characters immediately and recover to ambient',()=>{
+ const state=garden(),timeline=new CharacterTimeline();
+ const rain=timeline.sample({...state,angryMode:true},epoch+1000,true);
+ assert.ok(rain.every(p=>p.pose==='sit'&&p.frame===0));
+ assert.ok(Math.abs(rain[0].x-rain[1].x)>20);
+ const boombox=timeline.sample({...state,boombox:true},epoch+1080,true);
+ assert.ok(boombox.every(p=>p.pose==='sit'&&p.frame===0));
+ assert.equal(boombox[0].boombox,true);
+ assert.ok(timeline.sample(state,epoch+1200,true).every(p=>!p.boombox&&p.pose==='idle'));
 });

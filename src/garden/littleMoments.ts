@@ -123,6 +123,8 @@ export class LittleMoments{
  private next=0;
  private last:Moment|null=null;
  private cooldowns=new Map<Moment,number>();
+ private readonly shared:boolean;
+ constructor(shared=false){this.shared=shared;}
  get active(){return this.session!==null;}
  private schedule(now:number){this.next=now+45000+random(Math.floor(now/80))()*75000;}
  cancel(now:number){this.session=null;this.schedule(now);}
@@ -136,7 +138,7 @@ export class LittleMoments{
   return true;
  }
  step(now:number,dt:number,night:boolean,eligible:boolean,actors:Pair<Mover>,map:WalkingMap,bench:XY){
-  if(!this.next)this.next=now+80000+random(Math.floor(now/80))()*40000;
+  if(!this.next)this.next=now+(this.shared?22000:80000)+random(Math.floor(now/80))()*(this.shared?16000:40000);
   if(!this.session&&eligible&&now>=this.next){
    this.schedule(now);
    const roll=random(Math.floor(now/80)),kind=selectMoment(now,night,this.last,this.cooldowns,roll());

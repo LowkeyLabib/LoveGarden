@@ -1,8 +1,8 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {rpc} from '../lib/api';
 
-type Entry={id:number|null;title:string;queued_at:string;played_at:string|null;status:'queued'|'played'|'replaced'};
-const labels={queued:'Queued',played:'Playback started',replaced:'Replaced'};
+type Entry={id:number|null;title:string;queued_at:string;played_at:string|null;status:'queued'|'played'|'replaced'|'unconfirmed'};
+const labels={queued:'Queued',played:'Playback started',replaced:'Replaced',unconfirmed:'Playback unconfirmed'};
 const date=new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short'});
 const pageSize=25;
 

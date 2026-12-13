@@ -31,6 +31,13 @@ export default function Garden({chime,phaser=false,state,now,onSpot,onSeed,onGif
  const canvas=phaser&&!engineFailed;
  const bridge=useRef<ViewBridge>({}).current;
  const {poses:characters,cat,kitten}=useCharacters(state,now,!canvas);
+ const boxReady=useRef(false);
+ useEffect(()=>{
+  if(!state.boombox||canvas){boxReady.current=false;return;}
+  if(!boxReady.current&&characters.some(actor=>actor.boombox)&&characters.every(actor=>actor.pose==='sit')){
+   boxReady.current=true;window.dispatchEvent(new Event('boombox-seated'));
+  }
+ },[state.boombox,canvas,characters]);
  const wardrobes=useMemo(()=>wardrobeLayers(state.fashion),[state.fashion]);
  const ref=useRef<SVGSVGElement>(null);
  const camera=useRef<ReturnType<typeof connectGardenCamera>>(null);
@@ -118,7 +125,7 @@ export default function Garden({chime,phaser=false,state,now,onSpot,onSeed,onGif
   const row=catFrames.indexOf(cat.art),col=['se','sw','ne','nw'].indexOf(cat.direction)*4+cat.frame;
   objects.push({key:'shontu',x:cat.x,y:cat.depth,node:<g pointerEvents="none" transform={`translate(${cat.x-cat.lift*.3} ${cat.y-cat.lift}) scale(.85)`}><svg x={-24} y={-49} width={48} height={56} viewBox={`${col*48} ${row*56} 48 56`} overflow="hidden"><image href="/art/shontu.png" width={768} height={catFrames.length*56}/></svg></g>});
  }
- if(!canvas)for(const character of characters)objects.push({key:`character-${character.person}`,x:character.x,y:character.depth,node:<CharacterSprite character={character} layers={wardrobes[character.person]}/>});
+ if(!canvas)for(const character of characters)objects.push({key:`character-${character.person}`,x:character.x,y:character.depth,node:<><CharacterSprite character={character} layers={wardrobes[character.person]}/>{character.boombox&&<g aria-hidden="true" transform={`translate(${character.x+6} ${character.y-9})`}><rect width="15" height="8" rx="1" fill="#342d38"/><path d="M4 0v-3h7v3" fill="none" stroke="#342d38"/><circle cx="4" cy="4" r="2" fill="#c9a780"/><circle cx="11" cy="4" r="2" fill="#c9a780"/>{state.musicPlaying&&<path d="M16-1v-6l4 1" stroke="#ffe5a7" fill="none"/>}</g>}{state.angryMode&&!state.boombox&&character.person==='mehezad'&&character.pose==='sit'&&<g aria-hidden="true" transform={`translate(${character.x} ${character.y-37})`}><path d="M0 0v18" stroke="#a99583"/><path d="M-15 1h30c-1-6-7-10-15-10S-14-5-15 1" fill="#564863"/></g>}</>});
  objects.sort((a,b)=>a.y-b.y||a.x-b.x);
  const cottages=scenery.filter(s=>s.name==='cottage').concat(state.decorations.filter(d=>d.catalog_id==='cottage'&&decorSlots[d.slot]).map(d=>({name:'cottage',...decorSlots[d.slot]}))); 
  const lamps=scenery.filter(s=>s.name==='lantern').concat(state.decorations.filter(d=>d.catalog_id==='lantern'&&decorSlots[d.slot]).map(d=>({name:'lantern',...decorSlots[d.slot]})));

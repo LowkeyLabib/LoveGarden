@@ -165,7 +165,7 @@ export class CharacterDirector{
  readonly kitten=new Kitten();
  private catHouse=new CatHouse();
  private restSites:{x:number;y:number}[]=[];
- private moments=new LittleMoments();
+ private moments:LittleMoments;
  private scene:SmokingScene|null=null;
  private previousSeeds:Map<string,Seed>|null=null;
  private seeds:Seed[]|null=null;
@@ -177,6 +177,17 @@ export class CharacterDirector{
  private boxStage:"house"|"bench"="house";
  private rainSmokeAt=0;
  private bench=scenery.find(s=>s.name==='bench')!;
+
+ private readonly shared:boolean;
+ constructor(shared=false){this.shared=shared;this.moments=new LittleMoments(shared);}
+
+ adopt(poses:CharacterPose[]){
+  for(const actor of this.actors){
+   const pose=poses.find(p=>p.person===actor.person);
+   if(pose){actor.point=inverse(pose.x,pose.y);actor.direction=pose.direction;}
+  }
+  this.resetTrail();
+ }
 
  pause(){
   this.cat.cancel();
@@ -279,7 +290,7 @@ export class CharacterDirector{
    // slot through the garden epoch, and missed opportunities are never replayed.
    const block=Math.floor(cycle/6),roll=hash(block),slot=block%2===0?2:1+2*(roll%2);
    const start=6+((roll>>>16)%4);
-   if(this.viewedMs<60_000||now<this.nextSmokeAt||this.smokeBlock===block||
+   if((!this.shared&&this.viewedMs<60_000)||now<this.nextSmokeAt||this.smokeBlock===block||
     cycle<0||cycle%6!==slot||phase<start||phase>=14||separation<90)return;
    const spot=quietSpots.filter(p=>this.map.canWalk(p)&&distance(p,b.point)>100&&distance(p,a.point)>14)
     .sort((p,q)=>distance(p,a.point)-distance(q,a.point))[0];
@@ -336,6 +347,7 @@ export class CharacterDirector{
  }
  private updatePeople(state:GardenState,now:number,elapsed:number,reduced:boolean):CharacterPose[]{
   if(elapsed>1||this.lastNow!==null&&Math.abs(now-this.lastNow-elapsed*1000)>5000)this.pause();
+  const previousTime=this.lastNow;
   this.lastNow=now;
   const seconds=Math.min(.2,Math.max(0,elapsed));
   if(reduced)this.pause();
@@ -380,11 +392,22 @@ export class CharacterDirector{
   }
   if(this.seeds!==state.seeds){
    const old=this.previousSeeds;this.seeds=state.seeds;this.previousSeeds=new Map(state.seeds.map(s=>[s.id,s]));
-   if(old&&!this.storm&&!reduced)for(const seed of state.seeds){
+   if(old&&!this.shared&&!this.storm&&!reduced)for(const seed of state.seeds){
     if(!isActiveFlower(seed,now))continue;const before=old.get(seed.id);
     const add=(person:Person,kind:Job['kind'],stamp:string)=>{const time=Date.parse(stamp);if(now-time>30_000||now<time-2000)return;const a=this.actors.find(a=>a.person===person)!;a.queue.push({seedId:seed.id,key:`${seed.id}-${kind}-${stamp}`,kind,spot:seed.spot,time});a.queue=a.queue.slice(-4);};
     if(!before)add('labib','plant',seed.planted_at);
     if(seed.watered_at&&before&&!before.watered_at)add('mehezad','water',seed.watered_at);
+   }
+  }
+  if(this.shared&&previousTime!==null&&!this.storm&&!reduced&&!state.boombox){
+   for(const seed of state.seeds){
+    if(!isActiveFlower(seed,now))continue;
+    const tasks=[[this.labib,'plant',seed.planted_at],[this.mehezad,'water',seed.watered_at]] as const;
+    for(const [actor,kind,stamp] of tasks){
+     if(!stamp)continue;
+     const time=Date.parse(stamp);
+     if(time>previousTime&&time<=now)actor.queue.push({seedId:seed.id,key:seed.id+'-'+kind,kind,spot:seed.spot,time});
+    }
    }
   }
   const cycle=Math.floor((now-state.epoch)/cycleMs),phase=((now-state.epoch)%cycleMs+cycleMs)%cycleMs/1000;
@@ -401,6 +424,16 @@ export class CharacterDirector{
    if(wasNapping&&!this.catHouse.has('adult')&&!this.storm)
     this.cat.begin('wander',now,this.map,this.actors,'labib');
   }
+  if(reduced&&(state.boombox||this.storm))return visible.map((actor,index)=>{
+   const byPond=this.storm&&!state.boombox&&actor===a;
+   const p=byPond?iso(-2,15.8):state.boombox?{x:this.bench.x+(actor===a?-9:9),y:this.bench.y+3}:
+    {x:this.bench.x+(actor===a?-14:7),y:this.bench.y+(actor===a?-5:5)};
+   if(state.boombox){
+    this.boxStage='bench';actor.point=inverse(p.x,p.y);actor.direction='sw';actor.goal='bench-boombox';actor.route=[];actor.blocked=false;
+   }
+   return {person:actor.person,...p,depth:byPond?p.y:this.bench.y+1+index*.1,pose:'sit',
+    direction:byPond?directionTo(inverse(p.x,p.y),{u:-1.7,v:11.15}):'sw',frame:0,hearts:false,boombox:!!state.boombox&&actor===a};
+  });
   if(state.boombox){
    const bench=inverse(this.bench.x,this.bench.y);
    const seat=(actor:Actor,offset:number)=>this.walk(actor,{target:{u:bench.u+offset,v:bench.v+1.5},seat:inverse(this.bench.x+offset*18,this.bench.y+3),goal:'bench-boombox',rest:'sit'},seconds,now);
@@ -491,8 +524,7 @@ export class CharacterDirector{
    if(b.pose==='sit'&&Math.floor(now/3500)%5===0)b.direction='se';
    if(a.pose==='sit'){
     a.direction=directionTo(a.point,{u:-1.7,v:11.15});
-    if(!this.rainSmokeAt)this.rainSmokeAt=now+20000+Math.random()*20000;
-    if(now>=this.rainSmokeAt+12000)this.rainSmokeAt=now+20000+Math.random()*20000;
+    if(!this.rainSmokeAt||now>=this.rainSmokeAt+12000)this.rainSmokeAt=now+20000+hash(Math.floor(now/80))%20000;
     if(now>=this.rainSmokeAt)a.pose='smoke';
    }
   }

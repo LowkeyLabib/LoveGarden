@@ -5,7 +5,7 @@ import {CharacterSprite} from '../garden/CharacterSprite';
 import type {CharacterPose} from '../garden/characters';
 import {Icon} from './Art';
 
-type Props={mode:'shop'|'wardrobe';role:Role;balance:number;fashion:PublicFashionState;online:boolean;onChanged:(equipped?:FashionEquipResult)=>Promise<void>;onNotify:(message:string)=>void;onOpenWardrobe?:()=>void};
+type Props={revision:number;mode:'shop'|'wardrobe';role:Role;balance:number;fashion:PublicFashionState;online:boolean;onChanged:(equipped?:FashionEquipResult)=>Promise<void>;onNotify:(message:string)=>void;onOpenWardrobe?:()=>void};
 type Collection='MEHEZAD'|'BOTH'|'DESI';
 const empty:FashionState={catalog:[],variants:[],ownership:[],equipped:[]};
 const defaultFor:Record<FashionCharacter,string>={LABIB:'default-labib',MEHEZAD:'default-mehezad'};
@@ -31,13 +31,19 @@ function WardrobePreview({character,item,variants,frame}:{character:FashionChara
  return <svg className="fashion-characters wardrobe-character" viewBox="0 0 76 72" role="img" aria-label={`${character==='LABIB'?'Labib':'Mehezad'} wearing ${item.name}`}><CharacterSprite character={pose(character==='LABIB'?'labib':'mehezad',38,frame)} layers={sprite?[sprite]:[]}/></svg>;
 }
 
-export default function FashionBoutique({mode,role,balance,fashion,online,onChanged,onNotify,onOpenWardrobe}:Props){
+export default function FashionBoutique({revision,mode,role,balance,fashion,online,onChanged,onNotify,onOpenWardrobe}:Props){
  const [data,setData]=useState<FashionState>(empty),[loading,setLoading]=useState(true),[failure,setFailure]=useState('');
  const [collection,setCollection]=useState<Collection>('MEHEZAD'),[selected,setSelected]=useState<string|null>(null),[confirming,setConfirming]=useState<FashionCatalogItem|null>(null);
  const [busyId,setBusyId]=useState<string|null>(null),[feedback,setFeedback]=useState(''),[liveBalance,setLiveBalance]=useState(balance),[frame,setFrame]=useState(0);
  const requestIds=useRef(new Map<string,string>());
- const reload=async()=>{try{setData(await loadFashion());setFailure('');}catch(error){setFailure(errorText(error));}finally{setLoading(false);}};
- useEffect(()=>{void reload();},[]);
+ const requestVersion=useRef(0);
+ const reload=async()=>{
+  const version=++requestVersion.current;
+  try{const next=await loadFashion();if(version===requestVersion.current){setData(next);setFailure('');}}
+  catch(error){if(version===requestVersion.current)setFailure(errorText(error));}
+  finally{if(version===requestVersion.current)setLoading(false);}
+ };
+ useEffect(()=>{void reload();return()=>{requestVersion.current++;};},[revision]);
  useEffect(()=>setLiveBalance(balance),[balance]);
  useEffect(()=>{
   if(window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
@@ -49,6 +55,7 @@ export default function FashionBoutique({mode,role,balance,fashion,online,onChan
  const variants=data.variants.length?data.variants:fashion.variants;
  const equipped=fashion.equipped.length?fashion.equipped:data.equipped;
  const owned=useMemo(()=>new Set([...data.catalog.filter(item=>item.is_default).map(item=>item.id),...data.ownership.map(item=>item.catalog_id)]),[data]);
+ const previewButton=(item:FashionCatalogItem,current:string|undefined)=><button type="button" className="secondary fashion-preview-button" aria-label={`Preview ${item.name}`} aria-pressed={item.id===current} onClick={event=>{event.stopPropagation();setSelected(item.id);}}>Preview</button>;
  const shopItems=data.catalog.filter(item=>!item.is_default&&(collection==='DESI'?item.collection==='desi':item.ownership_target===collection));
  const selectedItem=shopItems.find(item=>item.id===selected)||shopItems[0];
  const character=ownerFor(role);
@@ -89,12 +96,12 @@ export default function FashionBoutique({mode,role,balance,fashion,online,onChan
   return <section className="fashion-boutique wardrobe-view">
    <div className="fashion-hero wardrobe-hero">{wardrobeSelection&&<WardrobePreview character={character} item={wardrobeSelection} variants={variants} frame={frame}/>}<div><span className="fashion-kicker">{character==='LABIB'?"Labib’s wardrobe":"Mehezad’s wardrobe"}</span><h3>{wardrobeSelection?.name||'Classic outfit'}</h3><p>Select an owned look to preview it live, then equip it for everyone in the garden to see.</p><span className="fashion-live"><i/>Live preview</span></div></div>
    {feedback&&<p className={`fashion-feedback ${feedback.includes('now')||feedback.includes('classic')?'success':'error'}`} role="status">{feedback}</p>}
-   <div className="wardrobe-grid">{wearable.map(item=>{const active=item.id===equippedId;return <article className={`fashion-card wardrobe-card ${selected===item.id?'selected':''} ${active?'owned':''}`} key={item.id} onClick={()=>setSelected(item.id)}><Preview item={item} variants={variants} wearer={character}/><div className="fashion-card-copy"><span className="fashion-rarity">{item.is_default?'Free default':item.rarity}</span><h4>{item.name}</h4><span className="fashion-state">{active?'Equipped':'Owned'}</span></div><button className={active&&!item.is_default?'secondary':'buy-button'} disabled={busyId!==null||!online||(active&&item.is_default)} onClick={event=>{event.stopPropagation();void equip(item);}}>{busyId===item.id?'Changing…':active?item.is_default?'Default equipped':'Unequip':'Equip'}</button></article>;})}</div>
+   <div className="wardrobe-grid">{wearable.map(item=>{const active=item.id===equippedId;return <article className={`fashion-card wardrobe-card ${selected===item.id?'selected':''} ${active?'owned':''}`} key={item.id} onClick={()=>setSelected(item.id)}><Preview item={item} variants={variants} wearer={character}/><div className="fashion-card-copy"><span className="fashion-rarity">{item.is_default?'Free default':item.rarity}</span><h4>{item.name}</h4><span className="fashion-state">{active?'Equipped':'Owned'}</span></div>{previewButton(item,wardrobeSelection?.id)}<button className={active&&!item.is_default?'secondary':'buy-button'} disabled={busyId!==null||!online||(active&&item.is_default)} onClick={event=>{event.stopPropagation();void equip(item);}}>{busyId===item.id?'Changing…':active?item.is_default?'Default equipped':'Unequip':'Equip'}</button></article>;})}</div>
   </section>;
  }
 
  const collectionTabs=[['MEHEZAD','For Mehezad'],['BOTH','Matching Collection'],['DESI','Desi Collection']] as const;
- const renderProduct=(item:FashionCatalogItem)=>{const isOwned=owned.has(item.id),affordable=liveBalance>=item.price,locked=role!=='CARETAKER';return <article className={`fashion-card ${selected===item.id?'selected':''} ${isOwned?'owned':locked?'locked':affordable?'affordable':'insufficient'}`} key={item.id} onClick={()=>setSelected(item.id)}><Preview item={item} variants={variants}/><div className="fashion-card-copy"><span className="fashion-rarity">{item.rarity}{item.ownership_target==='BOTH'?' · Couple set':''}</span><h4>{item.name}</h4><p>{item.description}</p></div><div className="fashion-purchase"><span className="fashion-price"><Icon name="heart" size={14}/>{item.price} LP</span><span className="fashion-state">{isOwned?'Owned':locked?'Locked':affordable?'Affordable':`${item.price-liveBalance} LP short`}</span></div><button className="buy-button" disabled={isOwned||locked||!affordable||busyId!==null||!online} onClick={event=>{event.stopPropagation();setConfirming(item);}}>{isOwned?'In wardrobe':locked?role==='GARDENER'?'Mehezad purchases':'Sign in to purchase':!affordable?'Not enough LovePoints':'Buy outfit'}</button></article>;};
+ const renderProduct=(item:FashionCatalogItem)=>{const isOwned=owned.has(item.id),affordable=liveBalance>=item.price,locked=role!=='CARETAKER';return <article className={`fashion-card ${selected===item.id?'selected':''} ${isOwned?'owned':locked?'locked':affordable?'affordable':'insufficient'}`} key={item.id} onClick={()=>setSelected(item.id)}><Preview item={item} variants={variants}/><div className="fashion-card-copy"><span className="fashion-rarity">{item.rarity}{item.ownership_target==='BOTH'?' · Couple set':''}</span><h4>{item.name}</h4><p>{item.description}</p></div><div className="fashion-purchase"><span className="fashion-price"><Icon name="heart" size={14}/>{item.price} LP</span><span className="fashion-state">{isOwned?'Owned':locked?'Locked':affordable?'Affordable':`${item.price-liveBalance} LP short`}</span></div>{previewButton(item,selectedItem?.id)}<button className="buy-button" disabled={isOwned||locked||!affordable||busyId!==null||!online} onClick={event=>{event.stopPropagation();setConfirming(item);}}>{isOwned?'In wardrobe':locked?role==='GARDENER'?'Mehezad purchases':'Sign in to purchase':!affordable?'Not enough LovePoints':'Buy outfit'}</button></article>;};
  return <section className="fashion-boutique">
   <div className="fashion-tabs" role="tablist" aria-label="Fashion collections">{collectionTabs.map(([id,label])=><button key={id} role="tab" aria-selected={collection===id} className={collection===id?'selected':''} onClick={()=>{setCollection(id);setSelected(null);}}>{label}</button>)}</div>
   {selectedItem&&<div className="fashion-hero"><Preview item={selectedItem} variants={variants} frame={frame}/><div><span className="fashion-kicker">{selectedItem.ownership_target==='BOTH'?'Made for two':'A look for Mehezad'}</span><h3>{selectedItem.name}</h3><p>{selectedItem.description}</p><span className="fashion-live"><i/>Live preview</span></div><div className="fashion-balance"><Icon name="heart" size={16}/><strong>{liveBalance}</strong><small>LovePoints</small></div></div>}

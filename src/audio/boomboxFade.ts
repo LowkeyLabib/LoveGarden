@@ -10,7 +10,7 @@ export function dedicationVolume(position:number,duration:number){
 }
 
 /** Bind the envelope to media time so seeks, buffering and retries don't restart it. */
-export function attachBoomboxFade(player:HTMLAudioElement){
+export function attachBoomboxFade(player:HTMLAudioElement,onInterrupted?:()=>void){
  player.volume=0;
  // Devices with hardware-only media volume can still ramp a Web Audio gain.
  const needsGain=player.volume!==0;
@@ -37,7 +37,12 @@ export function attachBoomboxFade(player:HTMLAudioElement){
   play(){
    if(needsGain){
     if(!context){
-     context=new AudioContext();gain=context.createGain();
+     context=new AudioContext();
+     context.onstatechange=()=>{
+      const state:string|undefined=context?.state;
+      if(!disposed&&!player.paused&&(state==='suspended'||state==='interrupted'))onInterrupted?.();
+     };
+     gain=context.createGain();
      context.createMediaElementSource(player).connect(gain);gain.connect(context.destination);
     }
     update();
@@ -48,7 +53,8 @@ export function attachBoomboxFade(player:HTMLAudioElement){
   dispose(){
    disposed=true;clearTimeout(timer);
    for(const event of events)player.removeEventListener(event,update);
-   gain?.disconnect();if(context)void context.close().catch(()=>{});
+   gain?.disconnect();
+   if(context){context.onstatechange=null;void context.close().catch(()=>{});}
   }
  };
 }

@@ -30,7 +30,7 @@ async function optionalRows(table:string){
   throw error;
  }
 }
-export type GardenPart='seeds'|'gifts'|'decorations'|'wardrobe'|'clock'|'inventory'|'wallet'|'transactions';
+export type GardenPart='seeds'|'gifts'|'decorations'|'wardrobe'|'clock'|'inventory'|'wallet'|'transactions'|'fashion';
 export type ReadScope={history:boolean;ledger:boolean;role:GardenState['role']};
 async function clockFields(){
  const {data,error}=await supabase!.rpc('garden_clock');

@@ -4,111 +4,195 @@ import BoomboxHistory from './BoomboxHistory';
 import {rpc,supabase} from '../lib/api';
 import {attachBoomboxFade} from '../audio/boomboxFade';
 
-type Song={path:string;title:string;token:string};
-type Reservation=Omit<Song,'token'>|{retry_ms:number}|null;
-const receiptKey='lovegarden.dedication-started';
-async function acknowledge(token:string,path:string){
- await rpc('ack_mp3',{p_token:token,p_path:path});
- try{if(localStorage.getItem(receiptKey)===JSON.stringify([token,path]))localStorage.removeItem(receiptKey);}catch{/* Storage is optional. */}
-}
+type Song={id:string;path:string;title:string};
+type Receipt={id:string;token:string;action:'confirm'|'finish'};
+const receiptPrefix='lovegarden.dedication-receipt.';
+const oldReceiptKey='lovegarden.dedication-started';
+const receiptKey=({id,action}:Receipt)=>receiptPrefix+id+'.'+action;
+
 export function useDedication(enabled:boolean){
- const [song,setSong]=useState<Song|null>(null);
- const [attempt,retry]=useState(0);
+ const [song,setSong]=useState<Song|null>(null),[attempt,retry]=useState(0);
+ const receipts=useRef(new Map<string,Receipt>()),sending=useRef(false);
+ const flush=useCallback(async()=>{
+  if(sending.current||!navigator.onLine)return;
+  sending.current=true;
+  try{
+   let legacy:string|null=null;
+   try{
+    legacy=localStorage.getItem(oldReceiptKey);
+    for(let i=0;i<localStorage.length;i++){
+     const key=localStorage.key(i);
+     if(!key?.startsWith(receiptPrefix))continue;
+     try{
+      const receipt=JSON.parse(localStorage.getItem(key)??'null') as Receipt|null;
+      if(receipt&&receipt.id&&receipt.token&&['confirm','finish'].includes(receipt.action))receipts.current.set(key,receipt);
+     }catch{/* Ignore a damaged local entry. */}
+    }
+   }catch{/* In-memory entries still work when local storage is unavailable. */}
+   if(legacy){
+    try{
+     const [token,path]=JSON.parse(legacy);
+     await rpc('ack_mp3',{p_token:token,p_path:path});
+     if(localStorage.getItem(oldReceiptKey)===legacy)localStorage.removeItem(oldReceiptKey);
+    }catch{/* Try again on the next flush. */}
+   }
+   for(const [key,receipt] of receipts.current){
+    try{
+     await rpc('dedication_receipt',{p_id:receipt.id,p_token:receipt.token,p_action:receipt.action});
+     receipts.current.delete(key);
+     try{localStorage.removeItem(key);}catch{/* Already delivered. */}
+    }catch{/* Leave this receipt queued for another attempt. */}
+   }
+  }finally{sending.current=false;}
+ },[]);
+ const receive=useCallback((receipt:Receipt)=>{
+  const key=receiptKey(receipt);
+  receipts.current.set(key,receipt);
+  try{localStorage.setItem(key,JSON.stringify(receipt));}catch{/* Try delivery from memory. */}
+  void flush();
+ },[flush]);
  const closeSong=useCallback(()=>{setSong(null);retry(n=>n+1);},[]);
  useEffect(()=>{
   if(!enabled){setSong(null);return;}
-  const token=crypto.randomUUID();
   let active=true,timer=0;
-  async function reserve(){
-   if(!active)return;
+  async function offer(){
    try{
-    let pending:string|null=null;
-    try{pending=localStorage.getItem(receiptKey);}catch{/* Storage is optional. */}
-    if(pending){const [id,path]=JSON.parse(pending);await acknowledge(id,path);}
-    if(!active)return;
-    const result:Reservation=await rpc('reserve_mp3',{p_token:token});
-    if(!active||!result)return;
-    if('retry_ms' in result){timer=window.setTimeout(reserve,Math.max(1000,result.retry_ms));return;}
-    setSong({...result,token});
-   }catch{if(active)timer=window.setTimeout(reserve,15000);}
+    const next:Song|null=await rpc('dedication_offer',{});
+    if(active)setSong(next);
+   }catch{if(active)timer=window.setTimeout(offer,15000);}
   }
-  timer=window.setTimeout(reserve,0);
+  timer=window.setTimeout(offer,0);
   return ()=>{active=false;clearTimeout(timer);};
  },[enabled,attempt]);
- return {song,closeSong};
+ useEffect(()=>{
+  if(!enabled)return;
+  const deliver=()=>void flush();
+  deliver();
+  const timer=window.setInterval(deliver,5000);
+  window.addEventListener('online',deliver);
+  return ()=>{clearInterval(timer);window.removeEventListener('online',deliver);};
+ },[enabled,flush]);
+ return {song,closeSong,receive};
 }
+
 export function BoomboxForm({close,notify}:{close:()=>void;notify:(s:string)=>void}){
  const [history,setHistory]=useState(false);
  const [file,setFile]=useState<File|null>(null),[title,setTitle]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ const uploadRef=useRef<{path:string;stored:boolean}|null>(null);
  async function save(){
   if(!file||!supabase||busy)return;
   setError('');setBusy(true);
   try{
    if((!/\.mp3$/i.test(file.name)&&!/^audio\/(mpeg|mp3|x-mp3)$/i.test(file.type))||file.size>25*1024*1024||!file.size)throw Error('Choose an MP3 up to 25 MB.');
-   const path=crypto.randomUUID()+'.mp3';
-   const upload=await supabase.storage.from('dedications').upload(path,await file.arrayBuffer(),{contentType:'audio/mpeg'});
-   if(upload.error)throw upload.error;
-   await rpc('queue_mp3',{p_path:path,p_title:title.trim()});
+   const upload=uploadRef.current??={path:crypto.randomUUID()+'.mp3',stored:false};
+   if(!upload.stored){
+    const {error}=await supabase.storage.from('dedications').upload(upload.path,await file.arrayBuffer(),{contentType:'audio/mpeg',upsert:false});
+    if(error){
+     // A prior upload may have succeeded even though its response was lost.
+     const existing=await supabase.storage.from('dedications').exists(upload.path);
+     if(!existing.data)throw error;
+    }
+    upload.stored=true;
+   }
+   await rpc('queue_mp3',{p_path:upload.path,p_title:title.trim()});
    notify('Your song is ready for Mehezad’s next sign-in.');close();
-  }catch(e){setError(e instanceof Error?e.message:'Upload failed. Please try again.');}finally{setBusy(false);}
+  }catch(e){
+   const message=(e as {message?:string})?.message??'Upload failed. Please try again.';
+   if(message==='Upload missing')uploadRef.current=null;
+   setError(message);
+  }finally{setBusy(false);}
  }
  return <Modal title="A song for Mehezad" subtitle={history?"See when Mehezad’s boombox started each song.":"Leave an MP3 for her next sign-in. A new song replaces the waiting one."} onClose={()=>{if(!busy)close();}}>
  <div className="collection-tabs" role="group" aria-label="Boombox"><button aria-pressed={!history} className={!history?'selected':''} disabled={busy} onClick={()=>setHistory(false)}>Leave a song</button><button aria-pressed={history} className={history?'selected':''} disabled={busy} onClick={()=>setHistory(true)}>History</button></div>
  {history&&<BoomboxHistory/>}
- <div hidden={history}><form onSubmit={e=>{e.preventDefault();void save();}}><label>MP3 file · up to 25 MB<input type="file" accept="audio/*,.mp3" required disabled={busy} onChange={e=>{const f=e.target.files?.[0]??null;setFile(f);setTitle(f?.name.replace(/\.mp3$/i,'').slice(0,120)??'');}}/></label><label>Song name<input required maxLength={120} value={title} disabled={busy} onChange={e=>setTitle(e.target.value)}/></label>{error&&<p role="alert">{error}</p>}<button className="primary" disabled={busy||!file||!title.trim()}>{busy?'Uploading…':'Leave a song'}</button></form></div></Modal>;
+ <div hidden={history}><form onSubmit={e=>{e.preventDefault();void save();}}><label>MP3 file · up to 25 MB<input type="file" accept="audio/*,.mp3" required disabled={busy} onChange={e=>{const f=e.target.files?.[0]??null;uploadRef.current=null;setFile(f);setTitle(f?.name.replace(/\.mp3$/i,'').slice(0,120)??'');}}/></label><label>Song name<input required maxLength={120} value={title} disabled={busy} onChange={e=>setTitle(e.target.value)}/></label>{error&&<p role="alert">{error}</p>}<button className="primary" disabled={busy||!file||!title.trim()}>{busy?'Uploading…':'Leave a song'}</button></form></div></Modal>;
 }
 
-
-export function BoomboxPlayer({song,close,onPlaying}:{song:Song;close:()=>void;onPlaying:(v:boolean)=>void}){
- const [banner,setBanner]=useState(false),[blocked,setBlocked]=useState(false);
- const retry=useRef<()=>void>(()=>{});
+export function BoomboxPlayer({song,close,onPlaying,receive,notify}:{song:Song;close:()=>void;onPlaying:(v:boolean)=>void;receive:(receipt:Receipt)=>void;notify:(message:string)=>void}){
+ const [status,setStatus]=useState<'waiting'|'playing'|'interrupted'>('waiting');
+ const actions=useRef({resume:()=>{},dismiss:()=>{}});
  useEffect(()=>{
-  let active=true,preparing=false,played=false,validUntil=0,bannerTimer=0,attemptTimer=0,ackTimer=0;
-  const player=new Audio(),fade=attachBoomboxFade(player);
-  async function confirm(){
-   try{await acknowledge(song.token,song.path);}
-   catch{if(active)ackTimer=window.setTimeout(confirm,5000);}
-  }
-  player.onplaying=()=>{
+  const token=crypto.randomUUID(),player=new Audio();
+  let active=true,preparing=false,authorized=false,heard=false,attempting=false,needsSource=false,request=0,position=0;
+  let attemptTimer=0,bannerTimer=0,keepTimer=0;
+  const clearAttempt=()=>clearTimeout(attemptTimer);
+  const finish=(message?:string)=>{
    if(!active)return;
-   clearTimeout(attemptTimer);
-   if(!played&&performance.now()>validUntil){player.pause();setBlocked(true);return;}
-   onPlaying(true);setBlocked(false);
-   if(played)return;
-   played=true;
-   try{localStorage.setItem(receiptKey,JSON.stringify([song.token,song.path]));}catch{/* Retry in memory. */}
-   void confirm();setBanner(true);bannerTimer=window.setTimeout(()=>setBanner(false),5000);
+   active=false;clearAttempt();
+   player.pause();onPlaying(false);
+   if(authorized)receive({id:song.id,token,action:'finish'});
+   if(message)notify(message);
+   close();
   };
-  player.onended=close;
-  player.onerror=()=>{onPlaying(false);if(played)close();else setBlocked(true);};
-  player.onpause=()=>onPlaying(false);
+  const interrupt=()=>{
+   if(!active||player.ended)return;
+   attempting=false;request++;clearAttempt();
+   position=Math.max(position,player.currentTime);
+   player.pause();onPlaying(false);setStatus('interrupted');
+  };
+  const fade=attachBoomboxFade(player,interrupt);
+  const watch=()=>{
+   clearAttempt();attemptTimer=window.setTimeout(interrupt,10000);
+  };
+  const keep=()=>void rpc('dedication_receipt',{p_id:song.id,p_token:token,p_action:'keep'}).catch(()=>{});
+  player.onplaying=()=>{
+   if(!active||!attempting){player.pause();return;}
+   clearAttempt();onPlaying(true);
+   if(!heard){
+    heard=true;
+    receive({id:song.id,token,action:'confirm'});
+    keepTimer=window.setInterval(keep,30*60*1000);
+    setStatus('playing');
+    bannerTimer=window.setTimeout(()=>setStatus(s=>s==='playing'?'waiting':s),5000);
+   }else setStatus('waiting');
+  };
+  player.ontimeupdate=()=>{if(!player.paused)position=player.currentTime;};
+  player.onended=()=>finish();
+  player.onerror=()=>{
+   if(player.error?.code===MediaError.MEDIA_ERR_NETWORK||!navigator.onLine){needsSource=true;interrupt();}
+   else finish('This dedication couldn’t be played.');
+  };
+  player.onpause=()=>{if(attempting&&player.paused&&!player.ended)interrupt();};
+  player.onwaiting=()=>{if(authorized&&!player.paused)watch();};
   function play(){
-   clearTimeout(attemptTimer);
-   attemptTimer=window.setTimeout(()=>{if(!played){player.pause();setBlocked(true);}},10000);
-   void fade.play().catch(()=>{if(active)setBlocked(true);});
+   attempting=true;
+   const current=++request;
+   watch();
+   try{
+    if(player.currentTime<position)player.currentTime=position;
+    void fade.play().catch(()=>{if(active&&request===current)interrupt();});
+   }catch{finish('This dedication couldn’t be played.');}
   }
   async function prepare(){
-   if(!supabase||preparing||played||!active)return;
+   if(!supabase||preparing||!active||(authorized&&!needsSource))return;
    preparing=true;
    try{
     const url=await supabase.storage.from('dedications').createSignedUrl(song.path,7200);
+    if(!active)return;
     if(url.error||!url.data)throw Error('Audio unavailable');
-    if(!active)return;
-    const leaseStart=performance.now();
-    const pick:Reservation=await rpc('reserve_mp3',{p_token:song.token});
-    if(!active)return;
-    if(!pick||!('path' in pick)||pick.path!==song.path){close();return;}
-    validUntil=leaseStart+60000;
-    player.src=url.data.signedUrl;play();
-   }catch{if(active)setBlocked(true);}finally{preparing=false;}
+    if(!authorized){
+     const granted=await rpc('authorize_dedication',{p_id:song.id,p_token:token});
+     if(!active)return;
+     if(!granted){finish();return;}
+     authorized=true;
+    }
+    needsSource=false;player.src=url.data.signedUrl;play();
+   }catch{if(active)setStatus('interrupted');}finally{preparing=false;}
   }
-  retry.current=()=>{if(!player.error&&player.src&&performance.now()+10000<validUntil)play();else void prepare();};
+  actions.current={resume:()=>{if(authorized&&!needsSource)play();else void prepare();},dismiss:()=>finish()};
   window.addEventListener('boombox-seated',prepare,{once:true});
-  const timer=window.setTimeout(()=>{if(!player.src)void prepare();},45000);
-  return ()=>{active=false;clearTimeout(timer);clearTimeout(attemptTimer);clearTimeout(bannerTimer);clearTimeout(ackTimer);
-   window.removeEventListener('boombox-seated',prepare);player.onended=player.onerror=player.onplaying=player.onpause=null;
-   player.pause();fade.dispose();player.removeAttribute('src');player.load();onPlaying(false);};
- },[song,close,onPlaying]);
- if(blocked)return <button className="toast" aria-label={'Play '+song.title} onClick={()=>retry.current()}>{song.title} ▷</button>;
- return banner?<div className="toast" role="status">{song.title}</div>:null;
+  const timer=window.setTimeout(prepare,45000);
+  return ()=>{
+   active=false;clearTimeout(timer);clearAttempt();clearTimeout(bannerTimer);clearInterval(keepTimer);
+   window.removeEventListener('boombox-seated',prepare);
+   player.onended=player.onerror=player.onplaying=player.onpause=player.ontimeupdate=player.onwaiting=null;
+   player.pause();fade.dispose();player.removeAttribute('src');player.load();onPlaying(false);
+  };
+ },[song,close,onPlaying,receive,notify]);
+ if(status==='interrupted')return <div className="toast dedication-recovery" role="group" aria-label={song.title+' playback interrupted'}>
+  <span role="status">{song.title} · Playback interrupted</span>
+  <button type="button" onClick={()=>actions.current.resume()}>Resume</button>
+  <button type="button" onClick={()=>actions.current.dismiss()}>Dismiss</button>
+ </div>;
+ return status==='playing'?<div className="toast" role="status">{song.title}</div>:null;
 }

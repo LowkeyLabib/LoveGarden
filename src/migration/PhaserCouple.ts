@@ -109,7 +109,7 @@ export class PhaserCouple {
   if(!this.state||reduced&&this.reduced&&!this.refresh&&!this.loading.size)return;
   this.reduced=reduced;
   const now=this.serverNow+performance.now()-this.localNow;
-  const current=this.timeline.sample(this.state,now,reduced,this.refresh);
+  const current=this.timeline.sample(this.state,now,reduced);
   this.refresh=false;
   const cat=this.timeline.cat(now,reduced);
   const kitten=this.timeline.kitten(now,reduced);
@@ -155,7 +155,7 @@ export class PhaserCouple {
     }
    }
    if(!this.state.boombox)this.boxReady=false;
-   if(this.state.angryMode&&person==='mehezad'&&p.pose==='sit'){
+   if(this.state.angryMode&&!this.state.boombox&&person==='mehezad'&&p.pose==='sit'){
     const g=a.effects;
     g.fillStyle(0xa99583).fillRect(9,-33,1,20);
     g.fillStyle(0x564863).fillRect(-5,-33,29,3).fillRect(-2,-36,23,4).fillRect(2,-39,15,4);
