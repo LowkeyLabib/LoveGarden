@@ -63,6 +63,7 @@ def send_song(page,name):
     page.locator('input[type=file]').set_input_files(MP3)
     page.get_by_label('Song name').fill(name)
     page.locator('form').get_by_role('button',name='Leave a song').click()
+    expect(page.get_by_role('dialog',name='A song for Mehezad')).to_have_count(0)
     expect(page.get_by_text('Your song is ready for Mehezad’s next sign-in.')).to_be_visible()
 
 instrument = """window.previewAudio=[];

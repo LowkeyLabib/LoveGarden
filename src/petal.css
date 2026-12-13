@@ -117,6 +117,8 @@
 
 .fashion-preview-button{width:100%;min-height:40px;padding:6px 12px;margin:4px 0}
 .fashion-preview-button[aria-pressed=true]{background:var(--petal-soft);border-color:var(--petal-accent)}
-.dedication-recovery{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px;max-width:calc(100% - 24px)}
-.dedication-recovery button{min-height:44px;background:var(--petal-soft);color:var(--petal-accent);border-radius:12px;padding:4px 10px;font-weight:700}
+.dedication-recovery{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px;width:min(360px,calc(100% - 24px))}
+.dedication-recovery>span{flex:1 0 100%;text-align:center}
+@media(max-width:760px){.dedication-recovery{bottom:calc(194px + env(safe-area-inset-bottom))}}
+.dedication-recovery button{min-height:44px;min-width:72px;background:var(--petal-soft);color:var(--petal-accent);border-radius:12px;padding:4px 10px;font-weight:700}
 .spotify iframe{width:100%;max-width:100%}
