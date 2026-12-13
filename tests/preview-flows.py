@@ -1,4 +1,5 @@
 from pathlib import Path
+import os
 import sys
 from playwright.sync_api import sync_playwright, expect
 
@@ -58,9 +59,9 @@ def history(page):
     assert reply.ok,reply.text()
     return reply.json()
 
-def send_song(page,name):
+def send_song(page,name,file=MP3):
     page.get_by_role('button',name='Boombox',exact=True).click()
-    page.locator('input[type=file]').set_input_files(MP3)
+    page.locator('input[type=file]').set_input_files(file)
     page.get_by_label('Song name').fill(name)
     page.locator('form').get_by_role('button',name='Leave a song').click()
     expect(page.get_by_role('dialog',name='A song for Mehezad')).to_have_count(0)
@@ -219,15 +220,28 @@ def verify_boombox(browser,labib):
     losers=[page for page in contenders if page is not winner]
     assert all(page.evaluate('() => !dedication() || dedication().paused') for page in losers)
     print('PASS single automatic start, failed receipt, exact retry, pause, resume position and dismissal',flush=True)
-    # Exercise cleanup through both media events after real local audio has started.
+    for page in contenders:page.context.close()
+    verify_terminal_media(browser,labib)
+
+def verify_terminal_media(browser,labib):
+    short=os.environ.get('LOVEGARDEN_PREVIEW_SHORT_MP3')
     for terminal in ['ended','error']:
-        send_song(labib,'Preview '+terminal)
+        send_song(labib,'Preview '+terminal,Path(short) if short and terminal=='ended' else MP3)
         player=browser.new_page(viewport={'width':390,'height':844},is_mobile=True,has_touch=True,reduced_motion='reduce',service_workers='block')
         player.add_init_script(instrument)
+        grants=[]
+        player.route('**/rest/v1/rpc/authorize_dedication',lambda route:grants.append(route))
         login(player,'mehezad')
+        player.wait_for_function('() => window.sources.some(s=>!s.stopped)')
+        for _ in range(40):
+            if grants:break
+            player.wait_for_timeout(100)
+        assert grants, 'The dedication did not request authorization after seating'
+        grants[0].continue_()
         player.wait_for_function('() => dedication() && !dedication().paused')
         player.wait_for_function('() => window.sources.length && window.sources.every(s=>s.stopped)')
-        player.evaluate('event => dedication().dispatchEvent(new Event(event))',terminal)
+        if terminal!='ended' or not short:
+            player.evaluate('event => dedication().dispatchEvent(new Event(event))',terminal)
         player.wait_for_function('() => !dedication() && window.sources.some(s=>!s.stopped)')
         player.context.close()
     print('PASS soundtrack restored after media completion and unrecoverable error events',flush=True)
@@ -253,6 +267,12 @@ with sync_playwright() as p:
     browser=p.chromium.launch(args=['--autoplay-policy=no-user-gesture-required'])
     if '--reconnect-only' in sys.argv:
         verify_reconnect(browser)
+        browser.close()
+        sys.exit()
+    if '--terminal-only' in sys.argv:
+        labib=browser.new_page(viewport={'width':1280,'height':820},service_workers='block')
+        login(labib,'labib')
+        verify_terminal_media(browser,labib)
         browser.close()
         sys.exit()
     if '--boombox-only' in sys.argv:
