@@ -3,7 +3,7 @@ import atlas from '../garden/objects.json';
 import {catHouseArt,catHouseUrl,objectsUrl,rainbowUrl} from '../garden/gardenArt';
 import type {TouchTargets,WorldView} from './PhaserGarden';
 import {fencePosts,gardenBounds,iso,scenery,spots} from '../garden/world';
-import {castReview,castReviewStart,environmentReview,previewBoombox,previewDecorations,previewMood} from './preview';
+import {castReview,castReviewStart,environmentReview,previewBoombox,previewDecorations,previewFashion,previewMood} from './preview';
 import type {ReviewFacing} from '../garden/castReview';
 import type {GardenState} from '../lib/types';
 import {worldObjects} from './worldObjects';
@@ -102,6 +102,7 @@ export class GardenScene extends Phaser.Scene {
   if(!this.atmosphere)return;
   if(previewMood)state={...state,angryMode:previewMood==='rain',rainbowMode:previewMood==='rainbow'};
   if(previewDecorations.length)state={...state,decorations:[...state.decorations,...previewDecorations]};
+  if(previewFashion)state={...state,fashion:previewFashion};
   if(previewBoombox){
    this.boomboxFrom??=now;
    const on=now-this.boomboxFrom<previewBoombox*1000;

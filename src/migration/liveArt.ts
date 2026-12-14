@@ -35,13 +35,23 @@ export function clipFor(sheet:string,names:string[]){
  return names.find(name=>sheets[sheet]?.anims[name]);
 }
 
-// Outfits are real baked art (see outfits.ts). Until an outfit's layers have loaded,
-// and whenever both of them wear their defaults, the approved sheets are drawn.
+// Outfits are real baked art (see outfits.ts). Every sheet of the current outfits is dressed in
+// the background, one at a time, as soon as they are known, so a new pose (the cats, the bench)
+// is ready before it is needed. Until a sheet is dressed the outfit it showed before stays on;
+// only a sheet never dressed yet falls back to the approved art.
+const dressable=Object.keys(sheets).filter(sheet=>sheet!=='shontu'&&sheet!=='kitten'&&sheet!=='contact-with-cats');
+const idle=(run:()=>void)=>{const w=window as Window&{requestIdleCallback?:(cb:()=>void,o?:{timeout:number})=>number};
+ if(w.requestIdleCallback)w.requestIdleCallback(run,{timeout:400});else setTimeout(run,16);};
 export class Wardrobe {
  private worn:Record<Person,string>={...defaultOutfit};
  private source?:GardenState['fashion'];
  private version=0;
+ /** Sheet -> texture for the outfits worn now (null while it is being dressed). */
  private dressed=new Map<string,string|null>();
+ /** Sheet -> texture of the outfits worn before, shown until the new one is ready. */
+ private previous=new Map<string,string>();
+ private queue:string[]=[];
+ private working=false;
 
  constructor(private scene:Phaser.Scene){}
  sync(fashion:GardenState['fashion']){
@@ -49,32 +59,63 @@ export class Wardrobe {
   this.source=fashion;
   const layers=wardrobeLayers(fashion);
   const worn={labib:wornOutfit('labib',layers.labib[0]),mehezad:wornOutfit('mehezad',layers.mehezad[0])};
-  if(worn.labib===this.worn.labib&&worn.mehezad===this.worn.mehezad)return;
+  if(this.version&&worn.labib===this.worn.labib&&worn.mehezad===this.worn.mehezad)return;
   this.worn=worn;
   this.version++;
-  for(const key of this.dressed.values())if(key?.includes('-dressed-')&&this.scene.textures.exists(key))this.scene.textures.remove(key);
+  for(const [sheet,key] of this.dressed){
+   if(!key||key===spriteKey(sheet))continue;
+   const old=this.previous.get(sheet);
+   if(old&&old!==key)this.drop(old);
+   this.previous.set(sheet,key);
+  }
   this.dressed.clear();
+  this.queue=dressable.filter(sheet=>this.scene.textures.exists(spriteKey(sheet)));
+  this.work();
+ }
+ private drop(key:string){
+  // Let the images that still show it pick up their new texture first.
+  setTimeout(()=>{if(this.scene.sys.isActive()&&this.scene.textures.exists(key)&&![...this.dressed.values()].includes(key)&&![...this.previous.values()].includes(key))this.scene.textures.remove(key);},3000);
  }
  key(sheet:string){
   const original=spriteKey(sheet);
   if(sheet==='shontu'||sheet==='kitten')return original;
-  if(this.dressed.has(sheet))return this.dressed.get(sheet)??original;
-  const urls=sheetLayers(sheet,this.worn);
-  this.dressed.set(sheet,urls?null:original);
-  if(!urls)return original;
+  const ready=this.dressed.get(sheet);
+  if(ready)return ready;
+  if(!this.dressed.has(sheet)){
+   // Needed now: dress it next.
+   this.queue=[sheet,...this.queue.filter(name=>name!==sheet)];
+   this.work();
+  }
+  return this.previous.get(sheet)??original;
+ }
+ private work(){
+  if(this.working)return;
+  const sheet=this.queue.shift();
+  if(!sheet)return;
+  if(this.dressed.has(sheet)){this.work();return;}
+  const urls=sheetLayers(sheet,this.worn),original=spriteKey(sheet);
+  if(!urls){this.settle(sheet,original);this.work();return;}
+  this.dressed.set(sheet,null);
+  this.working=true;
   const version=this.version;
-  Promise.all(urls.map(loadLayer)).then(images=>{
+  const done=()=>{this.working=false;if(this.scene.sys.isActive())idle(()=>this.work());};
+  Promise.all(urls.map(loadLayer)).then(combineLayers).then(canvas=>{
    if(version!==this.version||!this.scene.sys.isActive())return;
    const key=original+'-dressed-'+version;
-   const canvas=combineLayers(images);
+   if(this.scene.textures.exists(key))this.scene.textures.remove(key);
    const texture=this.scene.textures.addCanvas(key,canvas);
-   if(!texture)return;
+   if(!texture){this.settle(sheet,original);return;}
    const {w,h}=sheets[sheet].frame,columns=Math.floor(canvas.width/w);
    for(let y=0;y<Math.floor(canvas.height/h);y++)for(let x=0;x<columns;x++)
     texture.add(String(y*columns+x),0,x*w,y*h,w,h);
-   this.dressed.set(sheet,key);
-  }).catch(()=>{if(version===this.version)this.dressed.set(sheet,original);});
-  return original;
+   this.settle(sheet,key);
+  }).catch(()=>{if(version===this.version)this.settle(sheet,original);}).finally(done);
+ }
+ private settle(sheet:string,key:string){
+  this.dressed.set(sheet,key);
+  const old=this.previous.get(sheet);
+  this.previous.delete(sheet);
+  if(old&&old!==key)this.drop(old);
  }
 }
 

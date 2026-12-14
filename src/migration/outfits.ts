@@ -6,12 +6,16 @@
 // with any of Mehezad's: the layers are combined pixel by pixel, nearest wins.
 import index from '../../public/art/garden/outfits/outfits.json';
 import type {Person} from '../garden/characters';
+import {mergeLayers} from './mergeLayers';
 
 type OutfitEntry={slug:string;person:Person;sheets:string[]};
 const outfits=(index as {outfits:Record<string,OutfitEntry>;props:string[]}).outfits;
 const props=new Set((index as {props:string[]}).props);
 export const defaultOutfit:Record<Person,string>={labib:'fashion/labib/default-black',mehezad:'fashion/mehezad/default-pink'};
 const root='/art/garden/outfits/';
+/** Bump whenever baked outfit art changes: phones keep outfit art cached by URL. */
+const artVersion=2;
+const art=(path:string)=>root+path+'?v='+artVersion;
 
 /** The baked outfit a person is wearing; unknown or missing outfits fall back to their default. */
 export function wornOutfit(person:Person,sprite:string|undefined){
@@ -25,8 +29,8 @@ export function sheetLayers(sheet:string,worn:Record<Person,string>){
  const people=(['labib','mehezad'] as const).filter(person=>outfits[defaultOutfit[person]]?.sheets.includes(sheet));
  const dressed=(person:Person)=>outfits[worn[person]]?.sheets.includes(sheet)?worn[person]:defaultOutfit[person];
  if(!people.length||people.every(person=>dressed(person)===defaultOutfit[person]))return null;
- const urls=people.map(person=>root+outfits[dressed(person)].slug+'/'+sheet+'.png');
- if(props.has(sheet))urls.unshift(root+'props/'+sheet+'.png');
+ const urls=people.map(person=>art(outfits[dressed(person)].slug+'/'+sheet+'.png'));
+ if(props.has(sheet))urls.unshift(art('props/'+sheet+'.png'));
  return urls;
 }
 
@@ -45,34 +49,54 @@ export function loadLayer(url:string){
  return image;
 }
 
-/** Nearest pixel of all the layers. Each layer image holds its colour on top and its depth
- * below as grey (1 nearest .. 255 farthest), so its colours stay exact. */
-export function combineLayers(layers:HTMLImageElement[]){
- const width=Math.max(...layers.map(layer=>layer.naturalWidth)),height=Math.max(...layers.map(layer=>layer.naturalHeight))/2;
+/** Nearest pixel of all the layers, as a canvas. The work runs in a background worker where the
+ * browser has one, else here. */
+let worker:Worker|null|undefined;
+let nextJob=0;
+const jobs=new Map<number,{resolve:(image:ImageData)=>void;reject:(error:Error)=>void}>();
+function mergeWorker(){
+ if(worker!==undefined)return worker;
+ try{
+  if(typeof OffscreenCanvas==='undefined'||typeof createImageBitmap==='undefined')throw new Error('no worker canvas');
+  worker=new Worker(new URL('./mergeLayers.worker.ts',import.meta.url),{type:'module'});
+  worker.onmessage=(event:MessageEvent<{id:number;image?:ImageData;error?:string}>)=>{
+   const job=jobs.get(event.data.id);jobs.delete(event.data.id);
+   if(!job)return;
+   if(event.data.image)job.resolve(event.data.image);else job.reject(new Error(event.data.error));
+  };
+  worker.onerror=()=>{worker=null;for(const job of jobs.values())job.reject(new Error('worker failed'));jobs.clear();};
+ }catch{worker=null;}
+ return worker;
+}
+function onMainThread(layers:HTMLImageElement[],width:number,height:number){
  const canvas=document.createElement('canvas');
  canvas.width=width;canvas.height=height*2;
  const ctx=canvas.getContext('2d',{willReadFrequently:true});
- if(!ctx)return canvas;
- const out=ctx.createImageData(width,height),best=new Uint8Array(width*height).fill(255),target=out.data;
- for(const layer of layers){
-  ctx.clearRect(0,0,width,height*2);
-  ctx.drawImage(layer,0,0);
-  const color=ctx.getImageData(0,0,width,height).data,depth=ctx.getImageData(0,height,width,height).data;
-  for(let p=0,i=0;p<best.length;p++,i+=4){
-   if(!depth[i+3])continue;
-   const d=depth[i];
-   if(target[i+3]&&d>=best[p])continue;
-   best[p]=d;
-   target[i]=color[i];target[i+1]=color[i+1];target[i+2]=color[i+2];target[i+3]=255;
-  }
- }
- canvas.height=height;
- ctx.putImageData(out,0,0);
+ if(!ctx)throw new Error('No 2D context');
+ return mergeLayers(ctx,layers,width,height);
+}
+export async function combineLayers(layers:HTMLImageElement[]){
+ const width=Math.max(...layers.map(layer=>layer.naturalWidth)),height=Math.max(...layers.map(layer=>layer.naturalHeight))/2;
+ const background=mergeWorker();
+ let image:ImageData;
+ if(background){
+  try{
+   const bitmaps=await Promise.all(layers.map(layer=>createImageBitmap(layer)));
+   const id=++nextJob;
+   image=await new Promise<ImageData>((resolve,reject)=>{
+    jobs.set(id,{resolve,reject});
+    background.postMessage({id,layers:bitmaps,width,height},bitmaps);
+   });
+  }catch{image=onMainThread(layers,width,height);}
+ }else image=onMainThread(layers,width,height);
+ const canvas=document.createElement('canvas');
+ canvas.width=width;canvas.height=height;
+ canvas.getContext('2d')?.putImageData(image,0,0);
  return canvas;
 }
 
 /** One person's walk/idle sheet in an outfit, for the boutique's previews. */
 export function previewSheet(sprite:string){
  const entry=outfits[sprite];
- return entry?root+entry.slug+'/'+entry.person+'.png':null;
+ return entry?art(entry.slug+'/'+entry.person+'.png'):null;
 }

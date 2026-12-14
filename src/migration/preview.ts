@@ -1,6 +1,6 @@
 import {castReviews,reviewClips,reviewFacings} from '../garden/castReview';
 import {weatherKinds} from '../garden/weather';
-import type {Decoration} from '../lib/types';
+import type {Decoration,GardenState} from '../lib/types';
 
 const params=new URLSearchParams(location.search);
 // Local development and explicit review links use a separate anonymous session.
@@ -25,3 +25,9 @@ export const previewDecorations:Decoration[]=readOnly?(params.get('decor')??'').
  const [id,at='']=entry.split('@'),[u,v]=at.split(',').map(Number);
  return {inventory_id:'preview-'+i,catalog_id:id,slot:-1,placement_u:u,placement_v:v};
 }).filter(d=>Number.isFinite(d.placement_u)&&Number.isFinite(d.placement_v)):[];
+/** Review links can dress the pair, e.g. wear=fashion/labib/matching-hoodies,fashion/mehezad/cozy-hoodie. */
+const worn=readOnly?(params.get('wear')??'').split(',').filter(id=>/^fashion\/(labib|mehezad)\//.test(id)):[];
+export const previewFashion:GardenState['fashion']|undefined=worn.length?{
+ variants:worn.map(id=>({catalog_id:id,character:id.split('/')[1].toUpperCase(),slot:'outfit',sprite_ref:id})),
+ equipped:worn.map(id=>({catalog_id:id,character:id.split('/')[1].toUpperCase(),slot:'outfit'})),
+} as unknown as GardenState['fashion']:undefined;
