@@ -37,15 +37,32 @@ export function advance(actor:{point:Point;direction:Direction},path:Point[],bud
  }
  return true;
 }
+/** Walk over to where another run of the garden has this cat, so a hand-over has no jump. True once there. */
+export function followTo(cat:{point:Point;direction:Direction;path:Point[]},map:WalkingMap,to:Point,budget:number){
+ const here=screen(cat.point),there=screen(to),d=gap(here,there);
+ if(d<1.5)return true;
+ if(!cat.path.length||gap(screen(cat.path.at(-1)!),there)>6)cat.path=route(map,cat.point,to)??[];
+ if(!cat.path.length||!advance(cat,cat.path,budget,map)){
+  // No walkable way (into the cat house, say): go straight there.
+  const step=Math.min(budget,d);
+  cat.point=groundPoint(here.x+(there.x-here.x)*step/d,here.y+(there.y-here.y)*step/d);cat.direction=facing(here,there);
+ }
+ return false;
+}
 export class Shontu{
  point:Point={u:5.5,v:7.5};direction:Direction='se';
  activity:Activity='nap';art='belly';lift=0;
  private until=0;private started=0;private approach=false;private duration=0;private seed=0;
- private path:Point[]=[];private walks=new Map<Person,Point[]>();private nextWalk=0;
+ path:Point[]=[];private walks=new Map<Person,Point[]>();private nextWalk=0;
  private cooldown=new Map<Activity,number>();private host:Person='labib';private annoyed=false;
  private releaseHeight=0;private releaseAt=0;
  private prey=-1;private joinAt=0;private nextJoin=0;private lastMoment:Moment|undefined;
  readonly humans=new Map<Person,HumanCatPose>();
+ /** Hand-over walk: drop what Shontu was doing and pad over to where the shared garden has it. */
+ follow(map:WalkingMap,to:Point,dt:number){
+  if(this.walks.size||this.lift||this.activity!=='nap'){this.cancel();this.activity='nap';}
+  const there=followTo(this,map,to,dt*40);this.art=there?'loaf':'walk';return there;
+ }
  participates(person:Person){return this.walks.has(person);}
  get reserved(){return this.walks.size>0;}
  contact(now:number){

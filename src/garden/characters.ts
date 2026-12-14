@@ -248,8 +248,9 @@ export class CharacterDirector{
  /** True while the boombox is out of the cottage: in Labib's hands, on the bench, or on its way back. */
  get boomboxAway(){return !!this.trip||this.boxStage==='bench';}
  /** Where the shared garden has each person right now. After a song both walk there, so the hand-back has no jump. */
- handover?:Partial<Record<Person,Point>>;
- caughtUp(){return !!this.handover&&this.actors.every(a=>{const t=this.handover![a.person];return !t||Math.hypot(a.point.u-t.u,a.point.v-t.v)<.6;});}
+ handover?:Partial<Record<Person|'shontu'|'kitten',Point>>;
+ private catsThere=false;
+ caughtUp(){return !!this.handover&&this.catsThere&&this.actors.every(a=>{const t=this.handover![a.person];return !t||Math.hypot(a.point.u-t.u,a.point.v-t.v)<.3;});}
  private door={open:false,at:-1e9};
  private setDoor(open:boolean,now:number){if(this.door.open!==open)this.door={open,at:now-(1-unitDoor(now-this.door.at))*doorMs};}
  doorOpenness(now:number){const t=unitDoor(now-this.door.at);return this.door.open?t:1-t;}
@@ -295,7 +296,11 @@ export class CharacterDirector{
  private readonly precise:boolean;
  constructor(shared=false,precise=false){this.precise=precise;this.shared=shared;this.moments=new LittleMoments(shared,precise);}
 
- adopt(poses:CharacterPose[]){
+ adopt(poses:CharacterPose[],from?:CharacterDirector){
+  if(from){
+   this.cat.point={...from.cat.point};this.cat.direction=from.cat.direction;
+   this.kitten.point={...from.kitten.point};this.kitten.direction=from.kitten.direction;
+  }
   for(const actor of this.actors){
    const pose=poses.find(p=>p.person===actor.person);
    if(pose){actor.point=inverse(pose.x,pose.y);actor.direction=pose.direction;actor.seat=pose.bench;actor.pose=pose.pose;}
@@ -499,7 +504,7 @@ export class CharacterDirector{
    const free=!state.noDataMode&&!state.angryMode&&!state.boombox&&!this.scene&&!this.moments.active&&!this.cat.reserved&&
     !this.actors.some(a=>a.job||a.queue.length);
    this.wave.step(now,pair,free);
-   if(!this.catHouse.has('kitten'))this.kitten.step(now,Math.max(0,Math.min(elapsed,.2)),this.map,pair,this.cat,free);
+   if(!this.catHouse.has('kitten')&&!this.handover)this.kitten.step(now,Math.max(0,Math.min(elapsed,.2)),this.map,pair,this.cat,free);
    if(state.boombox)this.dedicationMoves.step(now,!!state.musicPlaying&&!state.noDataMode,pair);
    else this.dedicationMoves.reset();
   }
@@ -610,8 +615,17 @@ export class CharacterDirector{
    const step=Math.floor(now/1000);
    for(const actor of visible){
     const target=this.handover[actor.person];
-    if(target)this.walk(actor,{target,goal:'handover-'+step},seconds,now);
+    if(!target)continue;
+    const from=iso(actor.point.u,actor.point.v),there=iso(target.u,target.v),moved=this.walk(actor,{target,goal:'handover-'+step,speed:46},seconds,now);
+    const left=Math.hypot(there.x-from.x,there.y-from.y);
+    if(moved<.01&&left>.5&&left<40){
+     // The last few steps can be blocked (she is in the way, or the spot is a bench seat): glide them.
+     const p=iso(actor.point.u,actor.point.v),step=Math.min(1,46*seconds/left);
+     actor.point=inverse(p.x+(there.x-p.x)*step,p.y+(there.y-p.y)*step);actor.pose='walk';actor.direction=directionTo(actor.point,target);
+    }
    }
+   const cat=this.handover.shontu,kitten=this.handover.kitten;
+   this.catsThere=(!cat||this.cat.follow(this.map,cat,seconds))&&(!kitten||this.kitten.follow(this.map,kitten,seconds));
    return visible.map(actor=>{
     const p=iso(actor.point.u,actor.point.v);
     return {person:actor.person,...p,depth:p.y,pose:actor.pose==='sit'?'idle':actor.pose,direction:actor.direction,frame:actor.pose==='walk'?Math.floor(now/150)%4:0,hearts:false};

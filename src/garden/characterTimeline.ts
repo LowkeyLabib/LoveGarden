@@ -5,7 +5,8 @@ import {isActiveFlower} from '../lib/flowers.ts';
 
 export const characterStepMs=80;
 const sharedInterval=240_000;
-const handoverPoints=(poses:CharacterPose[])=>Object.fromEntries(poses.map(p=>[p.person,groundPoint(p.x,p.y)]));
+const handoverPoints=(poses:CharacterPose[],director:CharacterDirector)=>({
+ ...Object.fromEntries(poses.map(p=>[p.person,groundPoint(p.x,p.y)])),shontu:director.cat.point,kitten:director.kitten.point});
 const sleepingArt=new Set(['belly','curl','side','loaf']);
 
 export class CharacterTimeline {
@@ -75,9 +76,19 @@ export class CharacterTimeline {
   }
   this.state=state;
 
+  // A new shared block, or a decoration moved: rather than jumping both of them to where a fresh
+  // run of the shared garden has them, keep this run going and let them walk over to it.
+  const flowing=this.tick!==null&&target>=this.tick&&target-this.tick<=1000;
+  if(!this.local&&!state.boombox&&!reduced&&flowing&&!modeChanged&&last?.sharedBoombox===state.sharedBoombox&&
+   this.wasReduced===reduced&&(anchor!==this.anchor||layoutChanged)){
+   this.local=this.shared;
+   this.local.cat.cancel();this.local.kitten.cancel();
+   this.anchor=anchor;
+  }
+
   if(state.boombox&&!this.local){
    this.local=new CharacterDirector(false,this.precise);
-   this.local.adopt(this.current);
+   this.local.adopt(this.current,this.shared);
    this.tick=null;
   }else if(!state.boombox&&this.local&&!this.local.boomboxAway){
    // The local scene lasts until Labib has carried the boombox back into the cottage,
@@ -87,9 +98,9 @@ export class CharacterTimeline {
     let tick=anchor,poses=director.update(state,anchor,0);
     while(tick<target){tick+=characterStepMs;poses=director.update(state,tick,characterStepMs/1000);}
     this.shadow={director,tick,since:target};
-    this.local.handover=handoverPoints(poses);
+    this.local.handover=handoverPoints(poses,director);
    }
-   if(reduced||this.local.caughtUp()||target-(this.shadow?.since??target)>15_000){
+   if(reduced||this.local.caughtUp()||target-(this.shadow?.since??target)>25_000){
     this.local=null;
     this.shadow=null;
     this.tick=null;
@@ -123,7 +134,7 @@ export class CharacterTimeline {
     this.previous=this.current;
     if(this.shadow&&this.local&&this.shadow.tick<this.tick){
      this.shadow.tick=this.tick;
-     this.local.handover=handoverPoints(this.shadow.director.update(state,this.tick,characterStepMs/1000));
+     this.local.handover=handoverPoints(this.shadow.director.update(state,this.tick,characterStepMs/1000),this.shadow.director);
     }
     this.current=this.director.update(state,this.tick,characterStepMs/1000);
    }

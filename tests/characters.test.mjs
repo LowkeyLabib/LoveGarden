@@ -139,3 +139,19 @@ test('Labib fetches the boombox through the cottage door and takes it back after
  for(let i=1;i<frames.length;i++)if(!frames[i].away&&!frames[i-1].away)
   assert.ok(Math.hypot(frames[i].x-frames[i-1].x,frames[i].y-frames[i-1].y)<8,`no jump at ${frames[i].t.toFixed(2)}s`);
 });
+test('nobody jumps when the shared garden starts a new block or a decoration moves',()=>{
+ const timeline=new CharacterTimeline(true),base={...garden(),decorations:[{inventory_id:'b',catalog_id:'bench',slot:1}]};
+ let state=base,last={},largest=0,where='';
+ const start=epoch+3_600_000;
+ for(let t=start;t<start+9*60_000;t+=40){
+  const moved=t>=start+300_000;
+  if(moved!==(state.decorations.length>1))state={...state,decorations:moved?[...base.decorations,{inventory_id:'c',catalog_id:'cat-house',slot:3}]:base.decorations};
+  const all=[...timeline.sample(state,t,false),{...timeline.cat(t,false),person:'shontu'},{...timeline.kitten(t,false),person:'kitten'}];
+  for(const p of all){
+   const l=last[p.person];
+   if(l&&!p.away&&!l.away){const d=Math.hypot(p.x-l.x,p.y-l.y);if(d>largest){largest=d;where=`${p.person} at ${((t-start)/1000).toFixed(1)}s`;}}
+   last[p.person]=p;
+  }
+ }
+ assert.ok(largest<15,`largest single-frame move was ${largest.toFixed(1)}px (${where})`);
+});

@@ -1,6 +1,6 @@
 import {atOffset,facingAngle,bodyOffset} from './positions.ts';
 import type {CharacterPose,Direction,Person,Point,WalkingMap} from './characters.ts';
-import {advance,route,type Shontu} from './shontu.ts';
+import {advance,followTo,route,type Shontu} from './shontu.ts';
 import {groundPoint,iso} from './world.ts';
 
 export const kittenArt=['idle','walk','run','sit','loaf','side','curl','groom','stretch','crouch','pounce','flick','paw','petted','held'] as const;
@@ -16,13 +16,18 @@ export class Kitten{
  activity:Activity='friend';host:Person='labib';lift=0;
  private seed=0;
  private until=0;private started=0;private nextRoute=0;
- private path:Point[]=[];private destination?:XY;private variant=0;
+ path:Point[]=[];private destination?:XY;private variant=0;
  private touching=false;private touchedAt=0;
  contact(now:number){return this.touching?{host:this.host,elapsed:now-this.touchedAt,remaining:this.until-now,held:this.variant>.65}:undefined;}
  private petal?:{x:number;y:number;side:number};
  private petalPlay=false;
  reaction?:'alert'|'wiggle';
  private roll(){this.seed=(Math.imul(this.seed,1664525)+1013904223)>>>0;return this.seed/4294967296;}
+ /** Hand-over walk to where the shared garden has the kitten. */
+ follow(map:WalkingMap,to:Point,dt:number){
+  if(this.touching||this.lift||this.petal)this.cancel();
+  const there=followTo(this,map,to,dt*62);this.art=there?'sit':'walk';this.reaction=undefined;return there;
+ }
  cancel(){this.until=0;this.path=[];this.destination=undefined;this.touching=false;this.reaction=undefined;this.petal=undefined;this.petalPlay=false;this.lift=0;this.art='loaf';}
  begin(kind:Activity,now:number,host:Person='labib',variant=this.roll()){
   this.cancel();this.activity=kind;this.host=host;this.variant=variant;this.started=now;
