@@ -477,8 +477,15 @@ def build(ch, pose, outfit):
             (bx, by, bz), br = ch['bust']
             body = smin([body] + [ellipsoid(pel + Mc @ np.array([s * bx, by, bz]), np.array(br) + shell, Mc)
                                   for s in (-1, 1)], 1.3)
+        def shell_mat(p):
+            # The shell is the garment itself: below the waist it is still the top (a hoodie's
+            # band, a kurta's hips), never the trousers, or they show through it from behind.
+            out = torso_mat(p)
+            low = (torso_q(p)[:, 2] < waist) & np.isin(out, ('bottom', 'skin'))
+            out[low] = top_print(p[low])
+            return out
         m.add(tor, torso_mat)
-        m.add(body, torso_mat)
+        m.add(body, shell_mat)
     else:
         m.add(tor, torso_mat)
 
