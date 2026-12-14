@@ -21,6 +21,8 @@ const leafShapes=[
 
 export class Atmosphere {
  private lights=new Map<Image,Image[]>();
+ private cottageLit?:Image;
+ private cottageCut?:Phaser.Display.Masks.GeometryMask;
  private fountainDrops=new Map<Image,Image[]>();
  private veil:Phaser.GameObjects.Rectangle;
  private moon:Image;
@@ -99,7 +101,7 @@ export class Atmosphere {
    sceneryImage(this.scene,'lamp-pool',x,y,2400,scale),
    sceneryImage(this.scene,'lamp-halo',x,y-34*scale,2420,scale),
   ]:name==='cottage'?[
-   sceneryImage(this.scene,'cottage-lit',x,y,2410,scale),
+   this.cottageLit=sceneryImage(this.scene,'cottage-lit',x,y,2410,scale),
   ]:glow?[
    sceneryImage(this.scene,'lamp-halo',x+glow[0],y+glow[1],2420,.86),
   ]:[];
@@ -112,6 +114,17 @@ export class Atmosphere {
   }
  }
 
+ /** The lit cottage sits above the night veil; cut the doorway out of it while someone stands there, so they stay in front. */
+ cutCottageDoor(cut:boolean,door:{x:number;y:number}){
+  const lit=this.cottageLit;
+  if(!lit)return;
+  if(!cut){if(lit.mask)lit.clearMask();return;}
+  if(!this.cottageCut){
+   const shape=this.scene.make.graphics({},false).fillStyle(0xffffff).fillRect(door.x-17,door.y-58,34,64);
+   this.cottageCut=shape.createGeometryMask().setInvertAlpha(true);
+  }
+  if(!lit.mask)lit.setMask(this.cottageCut);
+ }
  detach(image:Image){
   this.dew=this.dew.filter(drop=>drop.getData('dew')!==image||(drop.destroy(),false));
   this.lights.get(image)?.forEach(light=>light.destroy());

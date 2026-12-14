@@ -3,9 +3,11 @@ import {CharacterTimeline} from '../garden/characterTimeline';
 import type {CharacterPose,Person} from '../garden/characters';
 import {facingAngle,facings,humanScale,bodyOffset,atOffset,type BenchSite} from '../garden/positions';
 import type {GardenState} from '../lib/types';
-import {groundPoint} from '../garden/world';
+import {groundPoint,iso} from '../garden/world';
+import {cottageDoor} from '../garden/characters';
 import type {TouchTargets} from './PhaserGarden';
 import {Wardrobe,catClip,clipFor,drawCast,drawCastSmoke,drawCycle,walkStride} from './liveArt';
+const cottageAnchor=iso(15,2),doorScreen=iso(cottageDoor.u,cottageDoor.v);
 
 type Image=Phaser.GameObjects.Image;
 type Point={x:number;y:number};
@@ -22,6 +24,10 @@ export class PhaserCouple {
  private benchArt:Image;
  private petal:Image;
  private effects:Phaser.GameObjects.Graphics;
+ private doorway:Phaser.GameObjects.Graphics;
+ private carry:Phaser.GameObjects.Graphics;
+ /** True while someone is at the cottage door, so the night glow of its windows does not paint over them. */
+ nearDoor=false;
  private smoke:Phaser.GameObjects.Graphics;
  private wardrobe:Wardrobe;
  private state?:GardenState;
@@ -43,6 +49,8 @@ export class PhaserCouple {
   this.benchArt=image();
   this.petal=scene.add.image(0,0,'petal').setVisible(false);
   this.effects=scene.add.graphics();
+  this.doorway=scene.add.graphics().setDepth(cottageAnchor.y+.4);
+  this.carry=scene.add.graphics();
   this.smoke=scene.add.graphics();
   this.wardrobe=new Wardrobe(scene);
   scene.game.events.on(Phaser.Core.Events.PAUSE,this.pause,this);
@@ -70,6 +78,39 @@ export class PhaserCouple {
   image?.setVisible(false);
   this.hiddenBench=image;
   return true;
+ }
+ /** The cottage door swings inward on its right-hand hinge, so the leaf narrows toward the hinge and the dark room shows. */
+ private drawDoor(openness:number){
+  const g=this.doorway.clear();
+  if(openness<=0)return;
+  const ease=openness<.5?2*openness*openness:1-2*(1-openness)**2;
+  const at=(x:number,y:number)=>({x:cottageAnchor.x+(x-81)*.62,y:cottageAnchor.y+(y-143)*.62});
+  const frame=[at(57,103),at(75,111.5),at(75,164.5),at(57,156)];
+  g.fillStyle(0x24170f,1).fillPoints(frame,true);
+  g.fillStyle(0x3d2a1d,1).fillPoints([at(57,146),at(75,154.5),at(75,164.5),at(57,156)],true);
+  const angle=ease*Math.PI/2,c=Math.cos(angle),s=Math.sin(angle);
+  const dx=-18*c+18*s,dy=-8.5*c-9*s;
+  if(dx>=-.5)return;
+  const leaf=[at(75+dx,111.5+dy),at(75,111.5),at(75,164.5),at(75+dx,164.5+dy)];
+  g.fillStyle(0x8d6141,1).fillPoints(leaf,true);
+  g.lineStyle(1,0x6a4630,1);
+  for(const f of [1/3,2/3]){const a=at(75+dx*f,111.5+dy*f+1),b=at(75+dx*f,164.5+dy*f-1);g.lineBetween(a.x,a.y,b.x,b.y);}
+  const knob=at(75+dx*.82,138+dy*.82);
+  g.fillStyle(0xd9b45a,1).fillRect(Math.round(knob.x)-1,Math.round(knob.y),2,2);
+ }
+ /** Labib holds the boombox in front of him while he walks; walking away from the camera it is mostly hidden by his body. */
+ private drawCarry(p:CharacterPose,now:number){
+  const away=p.direction.startsWith('n'),right=p.direction.endsWith('e');
+  const bob=p.pose==='walk'?Math.floor(now/150)%2:0;
+  const x=Math.round(p.x+(right?3:-3)-6),y=Math.round(p.y-24+bob);
+  const g=this.carry.setDepth(p.depth+(away?-.05:.05));
+  g.fillStyle(0x1f2226,1).fillRect(x-1,y-1,14,9);
+  g.fillStyle(0x52575f,1).fillRect(x,y,12,7);
+  g.fillStyle(0x2b2e33,1).fillRect(x+3,y-3,6,1).fillRect(x+3,y-3,1,3).fillRect(x+8,y-3,1,3);
+  g.fillStyle(0x9aa1aa,1).fillRect(x+1,y+2,3,3).fillRect(x+8,y+2,3,3);
+  g.fillStyle(0x2b2e33,1).fillRect(x+2,y+3,1,1).fillRect(x+9,y+3,1,1);
+  g.fillStyle(0xe7c16a,1).fillRect(x+5,y+1,2,1);
+  g.fillStyle(0xc9ced4,1).fillRect(x+5,y+3,2,2);
  }
  private human(p:CharacterPose,t:number,reduced:boolean){
   const {person,direction:dir}=p;
@@ -135,6 +176,11 @@ export class PhaserCouple {
   const labib=poses.find(p=>p.person==='labib'),mehezad=poses.find(p=>p.person==='mehezad');
   const both=labib&&mehezad?[labib,mehezad] as const:undefined;
   const adults=new Set(people);
+  for(const p of poses)if(p.away)adults.delete(p.person);
+  const door=poses.find(p=>p.door)?.door??0;
+  this.drawDoor(door);
+  this.nearDoor=door>0||poses.some(p=>!p.away&&Math.abs(p.x-doorScreen.x)<26&&p.y>doorScreen.y-6&&p.y<doorScreen.y+24);
+  this.carry.clear();
   Object.values(this.bodies).forEach(image=>image.setVisible(false));
   this.benchArt.setVisible(false);
   this.hiddenBench?.setVisible(true);
@@ -236,7 +282,10 @@ export class PhaserCouple {
    }
   }
 
-  for(const p of poses)if(adults.has(p.person))this.human(p,now,reduced);
+  for(const p of poses)if(adults.has(p.person)){
+   this.human(p,now,reduced);
+   if(p.boombox&&!p.bench&&p.pose!=='sit')this.drawCarry(p,now);
+  }
   for(const [name,frame,hidden] of [['shontu',cat,hideShontu],['kitten',kitten,hideKitten]] as const){
    const ground={x:frame.x,y:name==='kitten'?frame.y+frame.lift:frame.y};
    const at=this.catPoint(name,ground,reduced);

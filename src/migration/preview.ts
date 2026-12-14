@@ -17,3 +17,5 @@ export const previewLight=readOnly&&(light==='day'||light==='night')?light:null;
 export const previewWeather=readOnly?weatherKinds.find(kind=>kind===params.get('weather')):undefined;
 /** Review links can show the two manual moods without changing the shared garden. */
 export const previewMood=readOnly&&(params.get('weather')==='rain'||params.get('weather')==='rainbow')?params.get('weather') as 'rain'|'rainbow':undefined;
+/** Review links can play a pretend song for this many seconds, to watch the boombox trip there and back. */
+export const previewBoombox=readOnly?Number(params.get('boombox'))||0:0;

@@ -120,3 +120,22 @@ test('reduced-motion rain and boombox pose the characters immediately and recove
  assert.equal(boombox[0].boombox,true);
  assert.ok(timeline.sample(state,epoch+1200,true).every(p=>!p.boombox&&p.pose==='idle'));
 });
+test('Labib fetches the boombox through the cottage door and takes it back after the song',()=>{
+ const director=new CharacterDirector(false,true),state=garden(),frames=[];
+ const play=(s,from,to)=>{for(let t=from;t<to;t+=.05){const l=director.update(s,epoch+t*1000,.05).find(p=>p.person==='labib');frames.push({t,song:!!s.boombox,...l});}};
+ play(state,0,20);play({...state,boombox:true},20,70);play(state,70,130);
+ const trip=song=>frames.filter(f=>f.song===song&&f.t>=(song?20:70));
+ for(const song of [true,false]){
+  const part=trip(song),inside=part.findIndex(f=>f.away),outside=part.findIndex((f,i)=>i>inside&&!f.away);
+  assert.ok(inside>0&&outside>inside,'he goes into the cottage and comes back out');
+  assert.equal(part.slice(0,inside).findLast(f=>f.door!==undefined)?.door,1,'the door is open as he steps in');
+  assert.ok(part.slice(inside,outside).some(f=>f.door===undefined),'the door shuts while he is inside');
+  assert.equal(part[outside].boombox,song,'he comes out with the boombox only when fetching it');
+  assert.ok(part.slice(outside).some(f=>f.door===undefined),'the door shuts behind him');
+  assert.equal(part.slice(0,inside).every(f=>f.boombox===!song),true,'he carries it in only on the way back');
+ }
+ assert.ok(trip(true).some(f=>f.pose==='sit'&&f.bench&&f.boombox),'he sits with it during the song');
+ assert.ok(trip(false).every(f=>f.pose!=='sit'||f.bench),'he never sits on bare ground beside the bench');
+ for(let i=1;i<frames.length;i++)if(!frames[i].away&&!frames[i-1].away)
+  assert.ok(Math.hypot(frames[i].x-frames[i-1].x,frames[i].y-frames[i-1].y)<8,`no jump at ${frames[i].t.toFixed(2)}s`);
+});

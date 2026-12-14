@@ -3,10 +3,11 @@ import atlas from '../garden/objects.json';
 import {catHouseArt,catHouseUrl,objectsUrl,rainbowUrl} from '../garden/gardenArt';
 import type {TouchTargets,WorldView} from './PhaserGarden';
 import {fencePosts,gardenBounds,iso,scenery,spots} from '../garden/world';
-import {castReview,castReviewStart,environmentReview,previewMood} from './preview';
+import {castReview,castReviewStart,environmentReview,previewBoombox,previewMood} from './preview';
 import type {ReviewFacing} from '../garden/castReview';
 import type {GardenState} from '../lib/types';
 import {worldObjects} from './worldObjects';
+import {cottageDoor} from '../garden/characters';
 import {PhaserCouple} from './PhaserCouple';
 import {preloadLiveCast} from './liveArt';
 import {sceneryFoliage,sceneryImage,sceneryProp,preloadScenery,type Sway} from './scenery';
@@ -100,6 +101,11 @@ export class GardenScene extends Phaser.Scene {
  sync(state:GardenState,now:number){
   if(!this.atmosphere)return;
   if(previewMood)state={...state,angryMode:previewMood==='rain',rainbowMode:previewMood==='rainbow'};
+  if(previewBoombox){
+   this.boomboxFrom??=now;
+   const on=now-this.boomboxFrom<previewBoombox*1000;
+   state={...state,boombox:on,musicPlaying:on};
+  }
   this.couple?.sync(state,now);
   this.cast?.sync(state,now);
   this.storm=state.angryMode;
@@ -145,10 +151,12 @@ export class GardenScene extends Phaser.Scene {
   this.castRunning=running;
   this.cast?.play(running);
  }
+ private boomboxFrom?:number;
  replayCastClip(){this.cast?.replay();}
  peekAtShontu(){this.couple?.peekAtShontu();}
  update(time:number){
   this.couple?.update(this.motion.matches);
+  this.atmosphere?.cutCottageDoor(!!this.couple?.nearDoor,iso(cottageDoor.u,cottageDoor.v));
   this.cast?.update(time,this.motion.matches);
   const g=this.weather;
   if(g&&(this.storm||this.rainOpacity>0)){

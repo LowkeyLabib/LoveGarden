@@ -14,7 +14,7 @@ export type Pose='idle'|'walk'|'sit'|'plant'|'water'|'sad'|'smoke';
 export type Direction='se'|'sw'|'ne'|'nw';
 export type Point={u:number;v:number};
 export type Gesture='lookout'|'light'|'smoking'|'surprised'|'hurry'|'scold'|'bonk'|'snatch'|'throw'|'embarrassed';
-export type CharacterPose={person:Person;pose:Pose;direction:Direction;frame:number;x:number;y:number;depth:number;hearts:boolean;gesture?:Gesture;gestureTime?:number;boombox?:boolean;idleHeart?:boolean;moment?:MomentPose;catPose?:HumanCatPose;bench?:BenchSite;standing?:number;smokeHeld?:boolean;smokeContact?:{elapsed:number;flip:boolean};touch?:{pose:'shoe-tap'|'speaker-tilt'|'passing-wave';frame:number}};
+export type CharacterPose={person:Person;pose:Pose;direction:Direction;frame:number;x:number;y:number;depth:number;hearts:boolean;gesture?:Gesture;gestureTime?:number;boombox?:boolean;away?:boolean;door?:number;idleHeart?:boolean;moment?:MomentPose;catPose?:HumanCatPose;bench?:BenchSite;standing?:number;smokeHeld?:boolean;smokeContact?:{elapsed:number;flip:boolean};touch?:{pose:'shoe-tap'|'speaker-tilt'|'passing-wave';frame:number}};
 type Job={key:string;seedId:string;kind:'plant'|'water';spot:number;time:number};
 type Actor={person:Person;point:Point;direction:Direction;pose:Pose;route:Point[];goal:string;queue:Job[];job:Job|null;holdUntil:number;blocked:boolean;retryAt:number;seat?:BenchSite;standUntil?:number};
 type Activity={target:Point;goal:string;rest?:Pose;seat?:Point;bench?:BenchSite;speed?:number};
@@ -158,6 +158,12 @@ const normalGap=28,closeGap=20;
 const cycleMs=120_000;
 const smokingCooldown=8*60_000;
 const sceneDuration=2800;
+/** The scenery cottage at (15,2): its door on the south-west face, and the spot on the path just outside it. */
+export const cottageDoor:Point={u:15.39,v:2.97};
+const cottagePorch:Point={u:15.6,v:4};
+const doorStepMs=700,insideMs=2600,doorMs=450;
+const unitDoor=(ms:number)=>Math.max(0,Math.min(1,ms/doorMs));
+type BoxTrip={kind:'fetch'|'return';stage:'to-door'|'opening'|'entering'|'inside'|'leaving';at:number;from:Point;box:boolean};
 type SmokingScene=
  |{kind:'sneak-away';spot:Point;until:number}
  |{kind:'smoking';started:number;until:number}
@@ -237,7 +243,47 @@ export class CharacterDirector{
  private map=new WalkingMap([]);
  private outerMask=0;
  private nextOuterExpiry=Infinity;
- private boxStage:"house"|"bench"="house";
+ private boxStage:'house'|'bench'='house';
+ private trip?:BoxTrip;
+ /** True while the boombox is out of the cottage: in Labib's hands, on the bench, or on its way back. */
+ get boomboxAway(){return !!this.trip||this.boxStage==='bench';}
+ /** Where the shared garden has each person right now. After a song both walk there, so the hand-back has no jump. */
+ handover?:Partial<Record<Person,Point>>;
+ caughtUp(){return !!this.handover&&this.actors.every(a=>{const t=this.handover![a.person];return !t||Math.hypot(a.point.u-t.u,a.point.v-t.v)<.6;});}
+ private door={open:false,at:-1e9};
+ private setDoor(open:boolean,now:number){if(this.door.open!==open)this.door={open,at:now-(1-unitDoor(now-this.door.at))*doorMs};}
+ doorOpenness(now:number){const t=unitDoor(now-this.door.at);return this.door.open?t:1-t;}
+ /** Labib's walk between the garden and the cottage. Returns true once he is back out on the porch. */
+ private stepTrip(a:Actor,trip:BoxTrip,seconds:number,now:number){
+  const time=now-trip.at,next=(stage:BoxTrip['stage'])=>{trip.stage=stage;trip.at=now;};
+  if(trip.stage==='to-door'){
+   this.walk(a,{target:cottagePorch,goal:'boombox-house'},seconds,now);
+   // Standing up from the bench takes a moment before the walk has a route.
+   const arrived=a.goal==='boombox-house'&&!a.route.length&&(a.blocked||Math.hypot(a.point.u-cottagePorch.u,a.point.v-cottagePorch.v)<1.5);
+   if(arrived){trip.from={...a.point};a.pose='idle';a.direction=directionTo(a.point,cottageDoor);this.setDoor(true,now);next('opening');}
+   return false;
+  }
+  a.route=[];a.goal='boombox-house';a.blocked=false;
+  if(trip.stage==='opening'){
+   a.pose='idle';a.direction=directionTo(trip.from,cottageDoor);
+   if(time>=doorMs)next('entering');
+   return false;
+  }
+  if(trip.stage==='inside'){
+   a.point={...cottageDoor};a.pose='idle';
+   if(time>=insideMs-doorMs)this.setDoor(true,now);
+   if(time>=insideMs){trip.box=trip.kind==='fetch';next('leaving');}
+   return false;
+  }
+  const [from,to]=trip.stage==='entering'?[trip.from,cottageDoor]:[cottageDoor,cottagePorch];
+  const t=Math.min(1,time/doorStepMs);
+  a.point=between(from,to,t);a.pose='walk';a.direction=directionTo(from,to);
+  if(t<1)return false;
+  this.setDoor(false,now);
+  if(trip.stage==='entering'){trip.box=false;next('inside');return false;}
+  a.pose='idle';
+  return true;
+ }
  private dedicationMoves=new DedicationMoves();
  private wave=new PassingWave(now=>hash(Math.floor(now/80))/4294967296);
  private rainSmokeAt=0;
@@ -560,6 +606,17 @@ export class CharacterDirector{
    if(wasNapping&&!this.catHouse.has('adult')&&!this.storm)
     this.cat.begin('wander',now,this.map,this.actors,'labib');
   }
+  if(this.handover&&!state.boombox&&!this.trip){
+   const step=Math.floor(now/1000);
+   for(const actor of visible){
+    const target=this.handover[actor.person];
+    if(target)this.walk(actor,{target,goal:'handover-'+step},seconds,now);
+   }
+   return visible.map(actor=>{
+    const p=iso(actor.point.u,actor.point.v);
+    return {person:actor.person,...p,depth:p.y,pose:actor.pose==='sit'?'idle':actor.pose,direction:actor.direction,frame:actor.pose==='walk'?Math.floor(now/150)%4:0,hearts:false};
+   });
+  }
   if(state.sharedBoombox||reduced&&(state.boombox||this.storm))return visible.map((actor,index)=>{
    const byPond=this.storm&&!state.boombox&&actor===a;
    const p=byPond?iso(-2,15.8):state.boombox?{x:this.bench.x+(actor===a?-9:9),y:this.bench.y+3}:
@@ -572,21 +629,42 @@ export class CharacterDirector{
    return {person:actor.person,...seated,bench,depth:byPond?p.y:this.bench.y+1+index*.1,pose:'sit',
     direction:byPond?directionTo(inverse(p.x,p.y),{u:-1.7,v:11.15}):bench?benchDirection(bench):'sw',frame:0,hearts:false,boombox:!!state.boombox&&actor===a};
   });
-  if(state.boombox){
+  if(state.boombox&&this.trip?.kind==='return'){
+   // The song came back on: keep the boombox if it is still in his hands, else fetch it again from inside.
+   if(this.trip.box){this.trip=undefined;this.boxStage='bench';this.setDoor(false,now);}
+   else this.trip.kind='fetch';
+  }
+  if(!state.boombox&&this.trip?.kind==='fetch'){
+   if(this.trip.stage==='to-door'||this.trip.stage==='opening'){this.trip=undefined;this.setDoor(false,now);}
+   else this.trip.kind='return';
+  }
+  if(!state.boombox&&!this.trip&&this.boxStage==='bench'){
+   this.boxStage='house';
+   if(!reduced)this.trip={kind:'return',stage:'to-door',at:now,from:a.point,box:true};
+  }
+  if(state.boombox&&this.boxStage==='house'&&!this.trip)this.trip={kind:'fetch',stage:'to-door',at:now,from:a.point,box:false};
+  if(state.boombox||this.trip){
    const bench=inverse(this.bench.x,this.bench.y);
    const seat=(actor:Actor,offset:number)=>this.walk(actor,this.benchSite?
     {target:benchLane(this.benchSite,actor.person,10),seat:benchLane(this.benchSite,actor.person),bench:this.benchSite,goal:'bench-boombox',rest:'sit'}:{target:{u:bench.u+offset,v:bench.v+1.5},seat:inverse(this.bench.x+offset*18,this.bench.y+3),goal:'bench-boombox',rest:'sit'},seconds,now);
    seat(b,.5);
-   if(this.boxStage==='house'){
-    this.walk(a,{target:{u:15,v:4},goal:'boombox-house'},seconds,now);
-    if(!a.route.length)this.boxStage='bench';
-   }else seat(a,-.5);
-   return visible.map((actor,index)=>{
-    const p=this.benchPosition(actor,actor===a?b:a,true);
-    return {person:actor.person,...p,bench:actor.seat,standing:actor.standUntil===undefined?undefined:Math.max(0,(actor.standUntil-now)/570),depth:actor.pose==='sit'?this.bench.y+1+index*.1:p.y,pose:actor.pose,direction:actor.direction,frame:actor.pose==='walk'?Math.floor(now/150)%4:0,hearts:false,boombox:actor===a&&this.boxStage==='bench'};
+   const trip=this.trip;
+   if(trip&&this.stepTrip(a,trip,seconds,now)){
+    this.trip=undefined;
+    if(trip.kind==='fetch')this.boxStage='bench';
+    else a.goal='';
+   }
+   if(!this.trip&&state.boombox)seat(a,-.5);
+   const door=this.doorOpenness(now);
+   if(this.trip||state.boombox)return visible.map((actor,index)=>{
+    const away=actor===a&&trip?.stage==='inside';
+    // While he gets up from the bench to fetch or return the boombox, he is still drawn on it.
+    const fetching=actor===a&&!!this.trip&&actor.pose!=='sit';
+    const p=fetching?iso(a.point.u,a.point.v):this.benchPosition(actor,actor===a?b:a,true);
+    return {person:actor.person,...p,bench:fetching?undefined:actor.seat,standing:actor.standUntil===undefined?undefined:Math.max(0,(actor.standUntil-now)/570),depth:actor.pose==='sit'&&!fetching?this.bench.y+1+index*.1:p.y,pose:actor.pose,direction:actor.direction,frame:actor.pose==='walk'?Math.floor(now/150)%4:0,hearts:false,
+     boombox:actor===a&&(this.trip?this.trip.box:!!state.boombox),away,door:actor===a&&door>0?door:undefined};
    });
   }
-  this.boxStage='house';
   if(reduced&&!this.storm)return visible.map(character=>{
    character.queue=[];character.job=null;character.route=[];character.goal='';
    const p=this.storm?iso(10,10):iso(character.person==='labib'?8.5:9.5,12.5);
