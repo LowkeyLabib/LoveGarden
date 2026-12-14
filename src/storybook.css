@@ -1,0 +1,96 @@
+/* Storybook: cream paper panels with a pressed ledge, moss buttons, Fraunces headings and Nunito text. Loaded last. */
+@font-face{font-family:'Fraunces';font-style:normal;font-weight:100 900;font-display:swap;src:url('/fonts/fraunces-latin-wght-normal.woff2') format('woff2')}
+@font-face{font-family:'Fraunces';font-style:italic;font-weight:100 900;font-display:swap;src:url('/fonts/fraunces-latin-wght-italic.woff2') format('woff2')}
+@font-face{font-family:'Nunito';font-style:normal;font-weight:200 1000;font-display:swap;src:url('/fonts/nunito-latin-wght-normal.woff2') format('woff2')}
+
+:root{--sb-paper:#F5EFDF;--sb-paper-hi:#FBF7EC;--sb-chip:#E9DFC4;--sb-edge:#D9CBA5;--sb-ledge:#BFAE84;--sb-ink:#2E3B2A;--sb-muted:#5B6650;--sb-moss:#5F7D45;--sb-moss-ledge:#3F5A2C;--sb-moss-text:#FBF6E7;--sb-active:#DDE6C8;--sb-heart:#A24E67;--sb-head:'Fraunces',Georgia,serif;--sb-body:'Nunito','Segoe UI',system-ui,sans-serif;
+ font-family:var(--sb-body);color:var(--sb-ink);background:#EFE6CF}
+body{background:#EFE6CF}
+h1,h2,h3,.modal-heading h2,.empty-state h3,.store-card h3,.collection-card h3,.milestones h3,.memory-message,.memory-signature,.points-total,.memory-card figcaption{font-family:var(--sb-head);letter-spacing:-.01em}
+h1,h2,h3{font-weight:600}
+.eyebrow{color:var(--sb-muted);font-weight:800;letter-spacing:1.6px}
+::selection{background:#DDE6C8}
+button:focus-visible,a:focus-visible,.world-object:focus-visible,.shell button:focus-visible,.shell a:focus-visible{outline:3px solid var(--sb-moss);outline-offset:3px}
+
+/* Header and navigation */
+.mast{background:var(--sb-paper);border-bottom:2px solid var(--sb-edge)}
+.mast-brand{gap:8px}
+.mast-brand strong{font:600 23px/1 var(--sb-head);letter-spacing:-.4px;color:var(--sb-ink)}
+.mast-brand strong span{font-weight:600;font-style:italic;color:var(--sb-moss)}
+.bloom-mark{width:22px;height:32px;flex:none;image-rendering:pixelated}
+.mast-music{color:var(--sb-moss);font-weight:800}
+.mast-points{background:var(--sb-chip);border:1px solid var(--sb-edge);font-weight:800;color:var(--sb-ink)}
+.mast-points svg{color:var(--sb-heart)}
+.avatar{background:var(--sb-chip);border:2px solid var(--sb-edge);color:var(--sb-moss)}
+.rail{background:var(--sb-paper);border-right:2px solid var(--sb-edge)}
+.rail button{color:var(--sb-muted);font-weight:700;border-radius:14px}
+.rail button:hover{background:var(--sb-chip)}
+.rail button[aria-current]{background:var(--sb-active);color:var(--sb-moss-ledge);box-shadow:inset 0 0 0 1px #C3D0A6;font-weight:800}
+.stage{border:2px solid var(--sb-edge);border-radius:18px;box-shadow:0 3px 0 var(--sb-ledge)}
+
+/* Floating garden controls: little paper cards */
+.hud,.hud-icon{background:color-mix(in srgb,var(--sb-paper) 94%,transparent);border:1px solid var(--sb-edge);box-shadow:0 3px 0 var(--sb-ledge);color:var(--sb-ink);-webkit-backdrop-filter:none;backdrop-filter:none}
+.hud{border-radius:16px}
+.hud-icon{border-radius:14px}
+.hud-clock>svg,.hud-icon.tools{color:var(--sb-moss)}
+.hud-clock>span{font-weight:800}
+.hud-status-art{background:var(--sb-active);color:var(--sb-moss)}
+.hud-status-text strong{font:600 16px/1.2 var(--sb-head)}
+.hud-primary{background:var(--sb-moss);color:var(--sb-moss-text);box-shadow:0 3px 0 var(--sb-moss-ledge);border-radius:14px;font-weight:800}
+.hud-zoom{border-radius:16px}
+.hud-zoom button{border-radius:12px;color:var(--sb-ink)}
+.hud-hint{background:var(--sb-paper);font-weight:700}
+.hud-icon.playing::after{background:var(--sb-heart)}
+.hud-placement button{border-radius:12px;background:var(--sb-paper-hi);border-color:var(--sb-edge)}
+
+/* Buttons: moss with a ledge, cream secondaries */
+.primary,.buy-button{background:var(--sb-moss);border:0;color:var(--sb-moss-text);border-radius:14px;box-shadow:0 3px 0 var(--sb-moss-ledge);font-weight:800}
+.primary:hover:not(:disabled),.buy-button:hover:not(:disabled),.hud-primary:hover:not(:disabled){background:#56723E;border-color:transparent}
+.primary:active:not(:disabled),.buy-button:active:not(:disabled),.hud-primary:active:not(:disabled){background:#4E6938;transform:translateY(2px);box-shadow:0 1px 0 var(--sb-moss-ledge)}
+.buy-button:disabled{background:var(--sb-chip);color:var(--sb-muted);box-shadow:0 3px 0 var(--sb-ledge);opacity:1}
+.secondary,.icon-button{background:var(--sb-paper-hi);border:1px solid #E0D4B4;color:var(--sb-ink);border-radius:14px;box-shadow:0 3px 0 #D6C79F}
+.secondary:hover:not(:disabled),.icon-button:hover:not(:disabled){background:#F3ECD9;border-color:var(--sb-edge)}
+.secondary:active:not(:disabled),.icon-button:active:not(:disabled){transform:translateY(2px);box-shadow:0 1px 0 #D6C79F}
+.icon-button{color:var(--sb-moss)}
+
+/* Sheets, dialogs and forms */
+.modal{background:var(--sb-paper);color:var(--sb-ink);border:2px solid var(--sb-edge);border-radius:18px;box-shadow:0 4px 0 var(--sb-ledge),0 24px 70px #2E3B2A40}
+.modal::backdrop{background:#2E3B2A55}
+.modal-heading{border-bottom:2px dashed var(--sb-edge)}
+.modal-heading h2{color:var(--sb-ink);font-weight:600}
+.modal-heading p,.muted,label span{color:var(--sb-muted)}
+label{color:var(--sb-ink);font-weight:800}
+input,select,textarea{background:var(--sb-paper-hi);border:1px solid var(--sb-edge);color:var(--sb-ink);border-radius:12px}
+input:focus,select:focus,textarea:focus{border-color:var(--sb-moss);box-shadow:0 0 0 3px #5F7D4528}
+input::placeholder,textarea::placeholder{color:#8C9381}
+.form-error{background:#F6E3E3;color:#8E3B4F;border-color:#E6C2C8}
+.store-intro{background:var(--sb-chip);border:1px solid var(--sb-edge);color:var(--sb-ink)}
+.store-intro svg,.product-bottom>span svg,.reward svg,.points-total svg,.memory-card .heart,.positive{color:var(--sb-heart)}
+.store-categories,.fashion-tabs{background:var(--sb-chip);border-color:var(--sb-edge);border-radius:16px}
+.store-card,.collection-card,.fashion-card,.memory-card{background:var(--sb-paper-hi);border:1px solid #E0D4B4;border-radius:16px;box-shadow:0 3px 0 #D6C79F}
+.product-art,.art-bench,.art-heart,.art-cottage,.art-butterfly,.art-fountain,.art-arch{background:radial-gradient(ellipse at 50% 40%,#F1EEDB,#E3E6C9)}
+.product-tag{background:#FBF7ECD9;color:var(--sb-moss-ledge);font-weight:800}
+.store-card p,.collection-card span{color:var(--sb-muted)}
+.product-bottom>span{color:var(--sb-ink);font-weight:800}
+.collection-tabs .selected{border-color:var(--sb-moss);color:var(--sb-moss-ledge);font-weight:800}
+.collection-tabs span{background:var(--sb-chip)}
+.empty-state>span{background:var(--sb-active);color:var(--sb-moss)}
+.tool-list button{background:var(--sb-paper-hi);border:1px solid #E0D4B4;border-radius:14px;box-shadow:0 2px 0 #D6C79F;color:var(--sb-ink)}
+.tool-list button svg{color:var(--sb-moss)}
+.tool-list button small{color:var(--sb-muted)}
+.tool-list button[aria-pressed=true]{background:var(--sb-active);border-color:var(--sb-moss)}
+.seed-detail progress::-webkit-progress-value{background:var(--sb-moss)}
+.seed-detail progress::-moz-progress-bar{background:var(--sb-moss)}
+
+/* Notices */
+.toast{background:var(--sb-paper);border:2px solid var(--sb-edge);color:var(--sb-ink);border-radius:16px;box-shadow:0 3px 0 var(--sb-ledge),0 10px 30px #2E3B2A26}
+.toast>svg{color:var(--sb-moss)}
+.connection-error,.update-banner{background:var(--sb-paper);border:2px solid var(--sb-edge);border-radius:14px;box-shadow:0 3px 0 var(--sb-ledge);color:var(--sb-ink);font-weight:700}
+.update-banner button{color:var(--sb-moss-ledge);font-weight:800}
+
+@media(max-width:760px){
+ .mast-brand strong{font-size:21px}.bloom-mark{width:20px;height:29px}
+ .rail{border-right:0;border-top:2px solid var(--sb-edge)}
+ .stage{border:0;border-radius:0;box-shadow:none}
+ .modal,.modal.wide{border-radius:20px 20px 16px 16px}
+}

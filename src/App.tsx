@@ -21,7 +21,10 @@ import type { Content, FashionEquipResult, GardenState, Seed } from './lib/types
 type Panel = 'store'|'collection'|'login'|'activity'|'help'|'audio'|'tools'|'moods'|null;
 type Memory = {id:string;kind:'flower'|'gift';name:string;created:string;watered?:string|null;opened?:string|null;content?:Content;awarded?:number;error?:string};
 type InstallPrompt = Event & {prompt:()=>Promise<void>;userChoice:Promise<{outcome:string}>};
-function RoseMark(){return <svg className="rose-mark" viewBox="0 0 40 40" aria-hidden="true"><g fill="currentColor">{Array.from({length:8},(_,i)=><ellipse key={i} cx="20" cy="10.9" rx="5.8" ry="9" transform={'rotate('+i*45+' 20 20)'}/>)}</g><circle cx="20" cy="20" r="4" fill="#fff"/></svg>;}
+const bloomRows=['.kkk...kkk.','kpppk.kpppk','kphppkppppk','kpppppppppk','.kpppppppk.','..kpppppk..','...kpppk...','....kpk....','.....k.....','.....g.....','.dd..g..dd.','dggd.g.dggd','.dggdgdggd.','..dd.g.dd..','.....g.....','....ddd....'];
+const bloomInk:Record<string,string>={k:'#2E3B2A',p:'#D98BA0',h:'#F8D3DA',g:'#6E8F4E',d:'#4C6B3A'};
+/** The Pixel bloom mark: a pixel heart blooming on a stem. */
+function BloomMark(){return <svg className="bloom-mark" viewBox="0 0 11 16" shapeRendering="crispEdges" aria-hidden="true">{bloomRows.flatMap((row,y)=>[...row].map((c,x)=>c==='.'?null:<rect key={x+'-'+y} x={x} y={y} width="1" height="1" fill={bloomInk[c]}/>))}</svg>;}
 function MenuGlyph(){return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg>;}
 export default function App(){
  const [state,setState]=useState<GardenState>(emptyGarden),[now,setNow]=useState(Date.now());
@@ -197,7 +200,7 @@ export default function App(){
  const connection=!online?'Offline':!supabase?'Preview garden':loadError?'Needs attention':syncing?null:'Reconnecting…';
  const sections:[NonNullable<Panel>|'garden',string,string][]=[['garden','Garden','garden'],['store','Store','store'],['collection','Collection','book']];
  return <div className="shell" data-phase={displayDay?'day':'night'} data-angry={gardenState.angryMode} data-rainbow={state.rainbowMode}>
- <header className="mast"><a href="#garden" className="mast-brand" aria-label="LoveGarden home" onClick={e=>{e.preventDefault();setPanel(null);}}><RoseMark/><strong>Love<span>Garden</span></strong></a>
+ <header className="mast"><a href="#garden" className="mast-brand" aria-label="LoveGarden home" onClick={e=>{e.preventDefault();setPanel(null);}}><BloomMark/><strong>Love<span>Garden</span></strong></a>
  {connection&&<span className="mast-sync" role="status"><span className={online?'':'offline'}/>{connection}</span>}
  <div className="mast-account">{audio.status==='blocked'&&<button className="mast-music" onClick={audio.retry} aria-label="Play garden music" title="Play garden music"><Icon name="music" size={17}/><span>Play music</span></button>}{state.role==='CARETAKER'&&<button className="mast-points" aria-label={`${state.balance} LovePoints`} onClick={()=>{setCollectionTab('points');setPanel('collection');}}><Icon name="heart" size={15}/>{state.balance}<small>LP</small></button>}
  <button disabled={readOnly} className="mast-avatar" onClick={()=>setPanel(signedIn?'tools':'login')} aria-label={person?`${person==='labib'?'Labib':'Mehezad'}: account and garden tools`:readOnly?'Read-only preview':'Sign in'}>{person&&<span className="mast-name">{person==='labib'?'Labib':'Mehezad'}</span>}<span className="avatar">{person?<svg viewBox="17 9 28 28" aria-hidden="true"><Avatar person={person}/></svg>:<Icon name="user" size={18}/>}</span></button></div></header>
