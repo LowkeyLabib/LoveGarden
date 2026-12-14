@@ -1,5 +1,6 @@
 import {castReviews,reviewClips,reviewFacings} from '../garden/castReview';
 import {weatherKinds} from '../garden/weather';
+import type {Decoration} from '../lib/types';
 
 const params=new URLSearchParams(location.search);
 // Local development and explicit review links use a separate anonymous session.
@@ -19,3 +20,8 @@ export const previewWeather=readOnly?weatherKinds.find(kind=>kind===params.get('
 export const previewMood=readOnly&&(params.get('weather')==='rain'||params.get('weather')==='rainbow')?params.get('weather') as 'rain'|'rainbow':undefined;
 /** Review links can play a pretend song for this many seconds, to watch the boombox trip there and back. */
 export const previewBoombox=readOnly?Number(params.get('boombox'))||0:0;
+/** Review links can set out sample decorations on the ground, e.g. decor=fountain@3,4;butterfly@6,3 (u,v). */
+export const previewDecorations:Decoration[]=readOnly?(params.get('decor')??'').split(';').filter(Boolean).map((entry,i)=>{
+ const [id,at='']=entry.split('@'),[u,v]=at.split(',').map(Number);
+ return {inventory_id:'preview-'+i,catalog_id:id,slot:-1,placement_u:u,placement_v:v};
+}).filter(d=>Number.isFinite(d.placement_u)&&Number.isFinite(d.placement_v)):[];

@@ -28,7 +28,7 @@ P = {
     'light': iso.tones('#8e6e47','#c0965f','#eac180','#f7e4ae'),
     'linen': iso.tones('#7c6558','#b59780','#d7bda0','#f0dabc'),
 }
-ATLAS = json.loads((ROOT / 'src/garden/atlas.json').read_text())
+ATLAS = json.loads((ROOT / 'src/garden/objects.json').read_text())
 PROPS = json.loads((SOURCE / 'props.json').read_text())['frames']
 LAYOUT = json.loads((SOURCE / 'layout.json').read_text())
 
@@ -130,6 +130,49 @@ def mushroom_cluster():
         for t in (.22,1.51,3.1):
             bead(m,(x+.5+math.cos(t)*r*.58,y+math.sin(t)*r*.48,z+r*.38),(.72,.62,.46),'light')
     return m
+
+
+def butterfly_haven():
+    """A round bed of nectar flowers in a ring of stones, with a slatted butterfly house on a post.
+    The butterflies themselves are drawn live in the garden, fluttering round it."""
+    m=model()
+    for i in range(18):
+        a=i*math.tau/18
+        bead(m,(14*math.cos(a),14*math.sin(a),1.5),(3.0,2.7,1.75),'moss' if i in (2,7,11,15) else 'stone')
+    bead(m,(0,0,1.6),(13.2,13.2,3.4),'green')
+    x,y=-1.5,-3.5
+    box(m,(x,y,9),(1.05,1.05,9),'timber')
+    body=iso.box((x,y,21),(3.7,2.7,5.4),r=.35)
+    slots=None
+    for dx in (-1.7,0,1.7):
+        slot=iso.box((x+dx,y+2.7,21.4),(.38,.9,3.3),r=.2)
+        slots=slot if slots is None else (lambda f,g:lambda p:np.minimum(f(p),g(p)))(slots,slot)
+    m.add(iso.cut(body,slots),'teal')
+    for dx in (-1.7,0,1.7):
+        box(m,(x+dx,y+2.25,21.4),(.34,.2,3.2),'opening',.1)
+    m.patterns['teal']=lambda p,n: np.where(np.mod(p[:,2]+40,2.2)<.32,-.16,.04)
+    rail(m,(x-3,y+3.9,15.9),(x+3,y+3.9,15.9),.42,'wood')
+    for dx in (-2.6,2.6):
+        rail(m,(x+dx,y+2.6,16.4),(x+dx,y+3.9,15.9),.34,'wood')
+    roof(m,4.5,3.4,26.3,2.9,'roof',front=True)
+    blooms=[(-8,4,'pink'),(-4,8,'iris'),(2,9,'gold'),(7,6,'pink'),(9,0,'cream'),(-9,-3,'gold'),
+            (5,-6,'iris'),(-6,-8,'pink'),(1,3,'cream'),(-3,1,'red'),(8,-3,'red'),(3,-10,'gold')]
+    for i,(fx,fy,mat) in enumerate(blooms):
+        z=6.5+(i*5)%4
+        rail(m,(fx,fy,3.5),(fx,fy,z),.42,'green')
+        branch_flower(m,(fx,fy,z),2.05,mat)
+    for fx,fy in [(-10.5,1),(10.5,3),(-1,11),(6,-9.5)]:
+        rail(m,(fx,fy,3.5),(fx,fy,12.5),.38,'green')
+        for k in range(5):
+            bead(m,(fx,fy,8.6+k*1.05),(.95-k*.1,.95-k*.1,.7),'iris')
+    return m
+
+
+def build_haven():
+    """The Butterfly haven decoration, drawn on its own like the fountain."""
+    im=iso.render(butterfly_haven(),62,60,31,44,38,P)
+    im.save(OUT/'butterfly-haven.png',optimize=True)
+    return im
 
 
 def stones():
@@ -442,13 +485,8 @@ def tiny(f,name):
         d.line((x-4,y-1,x+5,y-2),fill='#eedac0')
         d.polygon([(x-1,y-2),(x+2,y-2),(x+1,y),(x-2,y+1)],fill='#b96f61')
         d.point((x+5,y-1),fill='#674a48')
-    elif name in ('butterfly','butterfly-small'):
-        s=1 if name=='butterfly-small' else 2
-        if s==2:
-            for i,(dx,dy) in enumerate([(-8,0),(7,-4),(-1,5)]):
-                d.line((x+dx,y,x+dx,y-13+dy),fill='#58765d',width=2)
-                d.ellipse((x+dx-3,y-15+dy,x+dx+3,y-11+dy),fill=('#bd7a89','#b4a7c4','#d8c799')[i])
-            y-=13
+    elif name=='butterfly-small':
+        s=1
         for n in (-1,1):
             d.polygon([(x,y),(x+n*2*s,y-4*s),(x+n*5*s,y-2*s),(x+n*5*s,y+s),(x,y+s)],fill='#9c6c8b')
             d.line((x+n*2*s,y-3*s,x+n*4*s,y-s),fill='#d7a5ab')
@@ -489,6 +527,7 @@ def approved_sprite(name,f,props):
     at=(f['anchorX'],f['anchorY'])
     files={
         'bench':('bench-0',(48,72),.82),'fountain':('fountain',(37,47),.83),
+        'butterfly':('butterfly-haven',(31,44),.7),
         'fence-x':('fence-x',(28,36),1),'fence-y':('fence-y',(28,36),1),
         'plot':('plot',(26,16),1),
     }
@@ -521,7 +560,7 @@ def build_objects():
         if name.startswith('flower-') and name not in models:
             species,stage=name.removeprefix('flower-').rsplit('-',1)
             im=flower(f,species,int(stage))
-        elif name in ('marker','lily-spot','koi','butterfly','butterfly-small','wildflowers'):
+        elif name in ('marker','lily-spot','koi','butterfly-small','wildflowers'):
             im=tiny(f,name)
         elif name in models or name.startswith('gift-'):
             m=models[name]() if name in models else gift(name.removeprefix('gift-'))

@@ -1,5 +1,5 @@
 import Modal from './Modal';
-import art from '../garden/objects.json';
+import {decorationArt} from '../garden/gardenArt';
 import WishStar from './WishStar';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent, MouseEvent, ReactNode } from 'react';
@@ -168,7 +168,7 @@ export default function Garden({chime,homeView,state,now,onSpot,onSeed,onGift,on
    {!environmentReview&&boxPlaying&&<g ref={boomboxTarget} visibility="hidden" {...objectProps('Show the playing song title',()=>window.dispatchEvent(new Event('boombox-show-title')))}><rect className="garden-touch-hit" rx="8"/></g>}
   </>}
   {!placing&&state.decorations.filter(d=>owned.has(d.inventory_id)&&decorationPoint(d)).sort((a,b)=>decorationPoint(a)!.y-decorationPoint(b)!.y).map(d=>{
-   const p=decorationPoint(d)!,f=d.catalog_id==='cat-house'?{anchorX:40,anchorY:51,w:84,h:80}:art.frames[d.catalog_id as keyof typeof art.frames];
+   const p=decorationPoint(d)!,a=decorationArt(d.catalog_id,d.facing),f=a&&{anchorX:a.anchorX*a.scale,anchorY:a.anchorY*a.scale,w:a.w*a.scale,h:a.h*a.scale};
    if(!p||!f)return null;
    const name=state.catalog.find(c=>c.id===d.catalog_id)?.name??d.catalog_id;
    return <g key={d.inventory_id} transform={`translate(${p.x} ${p.y})`} {...objectProps(`Manage ${name}`,()=>setInspectedId(d.inventory_id))}>

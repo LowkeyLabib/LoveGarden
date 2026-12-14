@@ -23,6 +23,7 @@ const fenceSize={w:56,h:48,anchorX:28,anchorY:36,scale:1};
 type StandaloneProp={url:string;w:number;h:number;anchorX:number;anchorY:number;scale:number};
 export const standaloneArt:Partial<Record<string,StandaloneProp>>={
  fountain:{url:'/art/garden/fountain.png',w:74,h:66,anchorX:37,anchorY:47,scale:.9},
+ butterfly:{url:'/art/garden/butterfly-haven.png',w:62,h:60,anchorX:31,anchorY:44,scale:1},
  'fence-x':{url:'/art/garden/fence-x.png',...fenceSize},
  'fence-y':{url:'/art/garden/fence-y.png',...fenceSize},
  'fence-post':{url:'/art/garden/fence-post.png',...fenceSize},

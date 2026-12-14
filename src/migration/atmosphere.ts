@@ -5,6 +5,7 @@ import {clockState} from '../lib/clock.mjs';
 import type {GardenState} from '../lib/types';
 import {previewLight,previewWeather} from './preview';
 import {sceneryImage} from './scenery';
+import {FountainWater,HavenButterflies} from './gardenMotion';
 
 type Image=Phaser.GameObjects.Image;
 const lampOffsets:Partial<Record<string,[number,number]>>={
@@ -23,7 +24,8 @@ export class Atmosphere {
  private lights=new Map<Image,Image[]>();
  private cottageLit?:Image;
  private cottageCut?:Phaser.Display.Masks.GeometryMask;
- private fountainDrops=new Map<Image,Image[]>();
+ private fountains=new Map<Image,FountainWater>();
+ private havens=new Map<Image,HavenButterflies>();
  private veil:Phaser.GameObjects.Rectangle;
  private moon:Image;
  private clouds:Image[];
@@ -93,10 +95,8 @@ export class Atmosphere {
    drop.setData('dew',image);
    this.dew.push(drop);
   }
-  if(name==='fountain'){
-   const drops=Array.from({length:6},()=>sceneryImage(this.scene,'sparkle',x,y,image.depth+.02,.48).setAlpha(0));
-   this.fountainDrops.set(image,drops);
-  }
+  if(name==='fountain')this.fountains.set(image,new FountainWater(this.scene,image));
+  if(name==='butterfly')this.havens.set(image,new HavenButterflies(this.scene,image));
   const lights=name==='lantern'?[
    sceneryImage(this.scene,'lamp-pool',x,y,2400,scale),
    sceneryImage(this.scene,'lamp-halo',x,y-34*scale,2420,scale),
@@ -129,8 +129,10 @@ export class Atmosphere {
   this.dew=this.dew.filter(drop=>drop.getData('dew')!==image||(drop.destroy(),false));
   this.lights.get(image)?.forEach(light=>light.destroy());
   this.lights.delete(image);
-  this.fountainDrops.get(image)?.forEach(drop=>drop.destroy());
-  this.fountainDrops.delete(image);
+  this.fountains.get(image)?.destroy();
+  this.fountains.delete(image);
+  this.havens.get(image)?.destroy();
+  this.havens.delete(image);
  }
 
  sync(state:GardenState,now:number,reviewNight=false){
@@ -212,16 +214,10 @@ export class Atmosphere {
   }
   this.sparkles.forEach((w,i)=>w.setAlpha(this.mood?0:(1-this.night)*(.55+wind*.24)*
    (reduced?.45:Math.max(0,Math.sin(t*(1.35+wind*.7)+i*2.9)))));
-  for(const [fountain,drops] of this.fountainDrops){
-   const scale=fountain.scaleX;
-   drops.forEach((drop,i)=>{
-    const path=i%3-1;
-    const phase=reduced?.43+(i>=3?.34:0):((t*.88+i*.217)%1+1)%1;
-    const x=fountain.x+path*(4+9*phase)*scale;
-    const y=fountain.y-36*scale+(29*phase-8*Math.sin(Math.PI*phase))*scale;
-    drop.setPosition(Math.round(x),Math.round(y)).setAlpha((1-this.night*.3)*Math.sin(Math.PI*phase)*.78);
-   });
-  }
+  for(const water of this.fountains.values())water.update(t,this.night);
+  // Butterflies are out by day and rest at night and in the rain.
+  const awake=this.rain?0:Math.max(0,1-this.night*1.6);
+  for(const wings of this.havens.values())wings.update(t,awake);
   for(const [source,lights] of this.lights){
    const flicker=1+Math.sin(t*4.1+source.x)*.08*Math.sin(t*2.3+source.y);
    lights.forEach(light=>light.setAlpha(this.night*flicker));
