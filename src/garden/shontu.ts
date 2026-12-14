@@ -1,3 +1,4 @@
+import {bodyOffset} from './positions.ts';
 import {iso,groundPoint,scenery} from './world.ts';
 import type {Point,Person,Direction,Pose,WalkingMap} from './characters.ts';
 import type {Moment} from './littleMoments.ts';
@@ -47,6 +48,11 @@ export class Shontu{
  readonly humans=new Map<Person,HumanCatPose>();
  participates(person:Person){return this.walks.has(person);}
  get reserved(){return this.walks.size>0;}
+ contact(now:number){
+  const kind=this.activity as Contact;
+  return this.reserved&&!this.approach&&contacts.includes(kind)
+   ?{kind,host:this.host,elapsed:now-this.started,remaining:this.until-now}:undefined;
+ }
  private roll(){this.seed=(Math.imul(this.seed,1664525)+1013904223)>>>0;return this.seed/4294967296;}
  cancel(){this.releaseHeight=0;this.until=0;this.lift=0;this.path=[];this.walks.clear();this.humans.clear();this.prey=-1;this.nextJoin=0;this.joinAt=0;this.lastMoment=undefined;this.activity='nap';this.art='loaf';}
  private roam(map:WalkingMap,actors:Actor[],fast=false){
@@ -69,12 +75,15 @@ export class Shontu{
   const walks=new Map<Person,Point[]>();let prey=-1,path:Point[]=[];
   if(kind==='lap'||kind==='cuddle'){
    // The person settles where they are and Shontu comes to them.
-   const to=offset(owner.point,12,2),r=route(map,this.point,to);
+   const reach=map.precise?bodyOffset(0,4,0):{x:12,y:2};
+   const to=offset(owner.point,reach.x,reach.y),r=route(map,this.point,to);
    if(!r||gap(screen(owner.point),screen(this.point))>190)return false;
    path=r;walks.set(host,[]);
   }else if(contact){
    for(const a of actors.filter(a=>a===owner||kind==='couple')){
-    const to=offset(this.point,a===owner?-12:13,-2);
+    const reach=map.precise?bodyOffset(0,12,0):{x:12,y:2};
+    const side=map.precise&&kind==='couple'?bodyOffset(a.person==='labib'?9.5:-9.5,0,0):{x:0,y:0};
+    const to=offset(this.point,(a===owner||map.precise?-reach.x:13)+side.x,-reach.y+side.y);
     const r=route(map,a.point,to);
     if(!r||gap(screen(a.point),screen(to))>210)return false;
     walks.set(a.person,r);
@@ -153,7 +162,8 @@ export class Shontu{
     a.pose=r.length?'walk':'idle';
    }
    if(this.activity==='lap'||this.activity==='cuddle'){
-    this.humans.set(this.host,'cat-lap');this.art=this.path.length?'walk':'loaf';
+    if(!map.precise)this.humans.set(this.host,'cat-lap');
+    this.art=this.path.length?'walk':'loaf';
     if(!advance(this,this.path,dt*24,map)){this.cancel();return;}
     if(this.path.length)return;
    }
@@ -168,7 +178,7 @@ export class Shontu{
    const left=(this.until-now)/1000;
    this.lift=holding?Math.max(0,Math.min(1,t/1.2,left/1.2))*(k==='lap'?9:16):0;
    for(const a of actors.filter(a=>this.walks.has(a.person))){
-    a.direction=a===carrier?'se':'sw';a.pose='idle';
+    if(!map.precise||k!=='carry')a.direction=a===carrier?'se':'sw';a.pose='idle';
     this.humans.set(a.person,k==='lap'||k==='cuddle'?'cat-lap':holding?'cat-lift':'cat-pet');
    }
    if(k==='carry'&&t>1.3&&left>1.4&&!this.annoyed){
@@ -176,7 +186,7 @@ export class Shontu{
     const target=this.path[0];
     if(target&&map.canTravel(this.point,offset(target,12,2))&&map.canTravel(carrier.point,target)){
      advance(carrier,this.path,dt*17,map);this.point=offset(carrier.point,12,2);
-     carrier.direction=carrier.direction.startsWith('n')?'ne':'se';
+     if(!map.precise)carrier.direction=carrier.direction.startsWith('n')?'ne':'se';
      carrier.pose='walk';this.humans.set(carrier.person,'cat-walk');
     }
    }

@@ -7,7 +7,9 @@ const sharedInterval=240_000;
 const sleepingArt=new Set(['belly','curl','side','loaf']);
 
 export class CharacterTimeline {
- private shared=new CharacterDirector(true);
+ private shared:CharacterDirector;
+ private readonly precise:boolean;
+ constructor(precise=false){this.precise=precise;this.shared=new CharacterDirector(true,precise);}
  private local:CharacterDirector|null=null;
  private get director(){return this.local??this.shared;}
  private tick:number|null=null;
@@ -47,6 +49,8 @@ export class CharacterTimeline {
   const {x,y,art}=this.director.cat.frame(now,reduced);
   if(this.shontuIsSleeping(now,reduced)&&!this.peek)this.peek={at:now,x,y,art};
  }
+ shontuContact(now:number){return this.director.cat.contact(now);}
+ kittenContact(now:number){return this.director.kitten.contact(now);}
  kitten(now:number,reduced:boolean){return this.director.kitten.frame(now,reduced);}
 
  pause(){this.tick=null;this.peek=undefined;this.local?.pause();}
@@ -58,16 +62,17 @@ export class CharacterTimeline {
   const last=this.state;
   const modeChanged=!!last&&(last.angryMode!==state.angryMode||last.rainbowMode!==state.rainbowMode);
   let layoutChanged=false;
-  if(!last||last.decorations!==state.decorations||last.seeds!==state.seeds){
-   const decorations=state.decorations.map(d=>[d.slot,d.catalog_id,d.inventory_id].join('/')).sort();
+  if(!last||last.decorations!==state.decorations||last.seeds!==state.seeds||this.precise&&last.gifts!==state.gifts){
+   const decorations=state.decorations.map(d=>[d.slot,d.placement_u,d.placement_v,d.catalog_id,d.inventory_id,d.facing].join('/')).sort();
    const plants=state.seeds.filter(s=>isActiveFlower(s,target)).map(s=>[s.id,s.spot,s.planted_at,s.watered_at,s.opened_at].join('/')).sort();
-   const layout=JSON.stringify([decorations,plants]);
+   const gifts=this.precise?state.gifts.filter(g=>!g.claimed_at).map(g=>[g.id,g.location]).sort():[];
+   const layout=JSON.stringify([decorations,plants,gifts]);
    layoutChanged=layout!==this.layout;this.layout=layout;
   }
   this.state=state;
 
   if(state.boombox&&!this.local){
-   this.local=new CharacterDirector();
+   this.local=new CharacterDirector(false,this.precise);
    this.local.adopt(this.current);
    this.tick=null;
   }else if(!state.boombox&&this.local){
@@ -87,7 +92,7 @@ export class CharacterTimeline {
    if(rebuild){
     // Reconstruct the same bounded segment after joining, a clock jump or a
     // public layout change. Every viewer runs the same fixed simulation ticks.
-    this.shared=new CharacterDirector(true);
+    this.shared=new CharacterDirector(true,this.precise);
     this.anchor=anchor;
     this.tick=anchor;
     this.current=this.shared.update(state,anchor,0);

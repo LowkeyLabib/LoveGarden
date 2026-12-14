@@ -24,7 +24,7 @@ test('viewport and zoom bounds allow both world edges in each axis', () => {
 });
 
 test('the added land and reserved decoration footprints leave plots, gifts and water usable',()=>{
- assert.equal((grid.maxU-grid.minU)*(grid.maxV-grid.minV),4*20*18);
+ assert.equal((grid.maxU-grid.minU)*(grid.maxV-grid.minV),44*40);
  assert.deepEqual(spots.slice(0,15).map(p=>[p.u,p.v]),Array.from({length:15},(_,i)=>[7+i%5*2,6+Math.floor(i/5)*2]));
  const distance=(a,b)=>Math.max(Math.abs(a.u-b.u),Math.abs(a.v-b.v));
  const reserved=decorSlots.filter(p=>p.capacity>0);

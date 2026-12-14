@@ -44,7 +44,6 @@ const audioDemos=new Set(['shoe','tilt','title']);
 const params=new URLSearchParams(location.search);
 const requested=cases.find(item=>item.id===params.get('scene'))??cases[0];
 const phone=params.get('layout')==='phone';
-const phaser=params.get('renderer')!=='legacy';
 const noop=()=>{};
 
 function Fixture({sample}:{sample:typeof cases[number]}){
@@ -76,14 +75,13 @@ function Fixture({sample}:{sample:typeof cases[number]}){
    {audio&&!armed&&<button type="button" className="primary" disabled={working} onClick={()=>void start()}>{working?'Preparing…':'Start sample dedication'}</button>}
    {notice&&<p role="alert">{notice}</p>}
   </div>
-  <div className="fixture-stage"><Garden phaser={phaser} homeView={view} state={state} now={clock} chime={noop} placing={null} onSpot={noop} onSeed={noop} onGift={noop} onPlace={noop} onMove={noop}/></div>
+  <div className="fixture-stage"><Garden homeView={view} state={state} now={clock} chime={noop} placing={null} onSpot={noop} onSeed={noop} onGift={noop} onPlace={noop} onMove={noop}/></div>
   {song&&<BoomboxPlayer song={song} close={closeSong} onPlaying={setPlaying} receive={receive} notify={setNotice}/>}
  </>;
 }
 
 function href(scene:string,phoneLayout:boolean){
  const query=new URLSearchParams({scene,layout:phoneLayout?'phone':'desktop'});
- if(!phaser)query.set('renderer','legacy');
  return '?'+query;
 }
 function Replay(){

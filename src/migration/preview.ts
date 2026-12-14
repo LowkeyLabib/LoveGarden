@@ -1,7 +1,19 @@
+import {castReviews,reviewClips,reviewFacings} from '../garden/castReview';
+import {weatherKinds} from '../garden/weather';
+
 const params=new URLSearchParams(location.search);
-const renderer=params.get('renderer');
 // Local development and explicit review links use a separate anonymous session.
-export const readOnly=import.meta.env.DEV || params.get('readonly')==='1';
-export const usePhaser=renderer!=='legacy';
+export const readOnly=import.meta.env.DEV || import.meta.env.VITE_READONLY_PREVIEW==='1' || params.get('readonly')==='1';
+export const castReview=readOnly?castReviews.find(actor=>actor===params.get('castReview')):undefined;
+export const castReviewStart=castReview&&{
+ id:reviewClips[castReview].find(clip=>clip.id===params.get('activity'))?.id??reviewClips[castReview][0].id,
+ facing:reviewFacings.find(facing=>facing===params.get('facing'))??reviewFacings[0],
+};
+export const routinePreview=readOnly&&params.get('cast')==='1';
+export const dryRoutinePreview=routinePreview&&params.get('weather')==='clear';
+export const environmentReview=(readOnly||params.get('environment')==='1'||import.meta.env.VITE_ENVIRONMENT_REVIEW==='1')&&params.get('cast')!=='1';
 const light=params.get('light');
-export const previewLight=readOnly&&usePhaser&&(light==='day'||light==='night')?light:null;
+export const previewLight=readOnly&&(light==='day'||light==='night')?light:null;
+export const previewWeather=readOnly?weatherKinds.find(kind=>kind===params.get('weather')):undefined;
+/** Review links can show the two manual moods without changing the shared garden. */
+export const previewMood=readOnly&&(params.get('weather')==='rain'||params.get('weather')==='rainbow')?params.get('weather') as 'rain'|'rainbow':undefined;

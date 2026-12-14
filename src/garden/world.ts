@@ -1,7 +1,8 @@
 // Display coordinates only. Persisted plot, hiding-place and decoration slot IDs stay unchanged.
 export const iso=(u:number,v:number)=>({x:320+(u-v)*16,y:64+(u+v)*8});
-export const grid={minU:-10,maxU:30,minV:-9,maxV:27};
-export const gardenBounds={x:-304,y:-152,width:1280,height:728};
+export const grid={minU:-12,maxU:32,minV:-11,maxV:29};
+export const terrainBounds={x:-304,y:-152,width:1280,height:728};
+export const gardenBounds={x:-368,y:-216,width:1408,height:824};
 export const groundPoint=(x:number,y:number)=>({u:((x-320)/16+(y-64)/8)/2,v:((y-64)/8-(x-320)/16)/2});
 const originalBeds=Array.from({length:15},(_,id)=>({u:7+(id%5)*2,v:6+Math.floor(id/5)*2}));
 const newBeds=[{u:5,v:-6},{u:23,v:5},{u:6,v:21},{u:-7,v:1}].flatMap(({u,v})=>
@@ -32,6 +33,11 @@ export function clearingBlocked(slot:number,occupied:ReadonlyMap<number,unknown>
  return group>=0&&group<outerClearings.length&&retiredSpots.slice(group*6,group*6+6).some(p=>occupied.has(p.id));
 }
 export const decorSlots=[...originalBays,...newBays,...outerClearings].map(([u,v,capacity=0])=>({u,v,capacity,...iso(u,v)}));
+export type DecorationPosition={slot:number;catalog_id:string;placement_u?:number|null;placement_v?:number|null};
+export function decorationPoint(decoration:DecorationPosition){
+ const {placement_u:u,placement_v:v}=decoration;
+ return Number.isFinite(u)&&Number.isFinite(v)?{u:u!,v:v!,...iso(u!,v!)}:decorSlots[decoration.slot];
+}
 const decorationSizes: Record<string,number> = {
  'garden-birdhouse':1,
  'heart-stepping-stones':1,
@@ -53,29 +59,45 @@ const classicBaySizes:Record<string,number>={bench:2,butterfly:2,arch:3,fountain
 export function fitsDecorationBay(capacity:number,catalogId:string,placementSize=0){
  return capacity===0?placementSize===0:capacity>=(placementSize||classicBaySizes[catalogId]||1);
 }
+export const placementRadius=(kind:string)=>footprintRadius(decorationSizes[kind]??classicBaySizes[kind]??1);
 export const aquaticFlowerIds=['pink-water-lily','white-water-lily','moon-lily'] as const;
 export const isAquaticFlower=(type:string)=>aquaticFlowerIds.some(id=>id===type);
+const lilyOffsets=[[-15,1],[0,-8],[15,2]];
 const mainWater=[[-5.7,10.2],[-5,12.7],[-3.55,8.95],[-3.2,13.75],[-1.55,8.7],[-1.2,13.8],[.55,9.1],[.65,13.2]];
-export type WaterSpot={id:number;x:number;y:number;u:number;v:number;pondSlot:number|null;name:string};
+export type WaterSpot={id:number;x:number;y:number;u:number;v:number;pondSlot:number|null;pondY?:number;name:string};
 export const pondSpots:WaterSpot[]=[
  ...mainWater.map(([u,v],i)=>{
-  const {x,y}=iso(u,v);return {id:100+i,u,v,x:Math.round(x),y:Math.round(y),pondSlot:null,name:`Main pond · lily spot ${i+1}`};
+  const {x,y}=iso(u,v);return {id:100+i,u,v,x:Math.round(x),y:Math.round(y),pondSlot:null,name:`Main pond Â· lily spot ${i+1}`};
  }),
- ...decorSlots.flatMap((bay,slot)=>bay.capacity<2?[]:[[-15,1],[0,-8],[15,2]].map(([dx,dy],i)=>{
+ ...decorSlots.flatMap((bay,slot)=>bay.capacity<2?[]:lilyOffsets.map(([dx,dy],i)=>{
   const x=bay.x+dx,y=bay.y+dy;
-  return {id:1000+slot*3+i,x,y,...groundPoint(x,y),pondSlot:slot,name:`Koi Pond ${slot+1} · lily spot ${i+1}`};
+  return {id:1000+slot*3+i,x,y,...groundPoint(x,y),pondSlot:slot,name:`Koi Pond ${slot+1} Â· lily spot ${i+1}`};
  })),
 ];
-export const availablePondSpots=(decorations:readonly {slot:number;catalog_id:string}[])=>{
- const ponds=new Set(decorations.filter(d=>d.catalog_id==='koi-pond').map(d=>d.slot));
- return pondSpots.filter(spot=>spot.pondSlot===null||ponds.has(spot.pondSlot));
-};
+export const availablePondSpots=(decorations:readonly DecorationPosition[])=>[
+ ...pondSpots.filter(p=>p.pondSlot===null),
+ ...decorations.flatMap(decoration=>{
+  if(decoration.catalog_id!=='koi-pond')return [];
+  const bay=decorationPoint(decoration);
+  const slot=decoration.slot;
+  return bay?lilyOffsets.map(([dx,dy],i)=>{
+   const x=bay.x+dx,y=bay.y+dy;
+   return {id:1000+slot*3+i,x,y,...groundPoint(x,y),pondSlot:slot,pondY:bay.y,name:`Koi Pond ${slot+1} · lily spot ${i+1}`};
+  }):[];
+ }),
+] as WaterSpot[];
+export const waterSpotDepth=(spot:WaterSpot)=>Math.max(spot.y,(spot.pondY??decorSlots[spot.pondSlot??-1]?.y??spot.y-1)+1);
 export const spotById=new Map<number,(typeof spots)[number]|WaterSpot>([...spots,...retiredSpots,...pondSpots].map(spot=>[spot.id,spot]));
-export const pondRadius=(u:number,v:number)=>{
- const original=Math.hypot((u-3.1)/2.25,(v-11.2)/2.9);
- const west=Math.hypot((u+1.7)/5.8,(v-11.15)/3.35);
- const a=Math.atan2((v-11.15)/3.35,(u+1.7)/5.8);
- return Math.min(original,west)/(1+.035*Math.sin(a*5)+.02*Math.cos(a*7));
+export const mainPond={
+ lobes:[{u:3.1,v:11.2,ru:2.25,rv:2.9},{u:-1.7,v:11.15,ru:5.8,rv:3.35}],
+ shoreline:{sinSize:.035,sinFrequency:5,cosSize:.02,cosFrequency:7},
+} as const;
+export const pondRadius=(u:number,v:number,padding=0)=>{
+ const [east,west]=mainPond.lobes;
+ const radius=(lobe:typeof east|typeof west)=>Math.hypot((u-lobe.u)/(lobe.ru+padding),(v-lobe.v)/(lobe.rv+padding));
+ const a=Math.atan2((v-west.v)/west.rv,(u-west.u)/west.ru);
+ const {sinSize,sinFrequency,cosSize,cosFrequency}=mainPond.shoreline;
+ return Math.min(radius(east),radius(west))/(1+sinSize*Math.sin(a*sinFrequency)+cosSize*Math.cos(a*cosFrequency));
 };
 export type Scenery={name:string;x:number;y:number};
 const objects:[string,number,number][]=[
@@ -88,19 +110,42 @@ const objects:[string,number,number][]=[
  ['wildflowers',2,7],['wildflowers',18,14],['wildflowers',11,16],['wildflowers',1,5],
  ['birdhouse',2,3],['butterfly-small',5,8],['butterfly-small',15,12],
 ];
-for(let u=5;u<18;u+=2)objects.push(['fence-x',u,.5]);
-for(let v=5;v<15;v+=2)objects.push(['fence-y',19.5,v]);
-for(let u=5;u<16;u+=2)if(u!==7)objects.push(['fence-x',u,17.5]);
+// Span centers and posts use the same endpoints. Leave openings at the garden paths.
+export const fenceRuns=[
+ {axis:'u',at:.5,from:4,to:18},
+ {axis:'v',at:19.5,from:4,to:14},
+ {axis:'u',at:17.5,from:4,to:6},
+ {axis:'u',at:17.5,from:8,to:16},
+] as const;
+export const fencePosts:Scenery[]=fenceRuns.flatMap(({axis,at,from,to})=>
+ Array.from({length:(to-from)/2+1},(_,i)=>{
+  const along=from+2*i;
+  return {name:'fence-post',...(axis==='u'?iso(along,at):iso(at,along))};
+ }));
+for(const {axis,at,from,to} of fenceRuns)
+ for(let i=from+1;i<to;i+=2)objects.push(axis==='u'?['fence-x',i,at]:['fence-y',at,i]);
+
 objects.push(
  ['willow',-8,11],['reeds',-6.9,11.5],['reeds',-5.4,8.8],['reeds',-4.4,14.4],['rock',-3,14.7],['koi',-3.8,11],
- ['oak',-8,-8],['pine',-4,-8],['cherry',2,-7],['pine',11,-8],['oak',18,-8],['cherry',23,-8],['pine',28,-7],
- ['pine',-9,-3],['wildflowers',-8,-3.8],['hydrangea',-6.3,-1.8],['oak',-9,5],['rock',-4.5,5.7],['wildflowers',-8.5,4.5],
- ['cherry',-8.5,16],['pine',-8,22],['oak',-7,25],['hydrangea',-3,24.8],['willow',-1,26],['bench',-3,16.2],
- ['oak',4,25],['wildflowers',8,25],['cherry',11,25.5],['pine',17,25.5],['willow',23,25],['oak',28,25],
- ['pine',29,-2],['hydrangea',24,2.5],['cherry',28.7,3],['pine',28.8,9],['wildflowers',28,13],['oak',28.5,16],
- ['cherry',28,20],['bush',21,20],['wildflowers',16,20],['hydrangea',19,19.2],['bush',11.5,-4],
+ ['wildflowers',-8,-3.8],['hydrangea',-6.3,-1.8],['rock',-4.5,5.7],['wildflowers',-8.5,4.5],
+ ['hydrangea',-3,24.8],['bench',-3,16.2],['wildflowers',8,25],['hydrangea',24,2.5],['wildflowers',28,13],
+ ['bush',21,20],['wildflowers',16,20],['hydrangea',19,19.2],['bush',11.5,-4],
  ['birdhouse',0,-5],['birdhouse',28,10],['lantern',5,-2],['lantern',22,4],['lantern',12,21],
  ['lantern',-2,15],['rock',-7,16],['wildflowers',-4,19.7],['wildflowers',2,20],['bush',25,-3],
+ ['rock',-.5,27.5],['bush',5,27.2],['wildflowers',21,27.2],['bush',30.5,-4],['wildflowers',17,-9.5],
+);
+
+type EdgeTree=readonly [string,number];
+const westTrees:EdgeTree[]=[['oak',-7.5],['pine',-2],['oak',3.2],['willow',8],['cherry',13],['pine',18.7],['cherry',23.6]];
+const northTrees:EdgeTree[]=[['pine',-10.2],['oak',-5.6],['cherry',-.9],['pine',4.5],['pine',9.7],['oak',15],['cherry',20],['pine',25],['cherry',29]];
+const southTrees:EdgeTree[]=[['oak',-10.1],['pine',-5.4],['willow',-.6],['oak',4.3],['cherry',9.8],['oak',14.7],['pine',19.5],['willow',24.3],['pine',29.6]];
+const eastTrees:EdgeTree[]=[['oak',-7],['pine',-2.8],['cherry',1.7],['pine',6.2],['pine',11.2],['oak',16.4],['cherry',20.7],['oak',25.4]];
+const edgeInset=.45;
+objects.push(
+ ...westTrees.map(([name,v]):[string,number,number]=>[name,grid.minU+edgeInset,v]),
+ ...northTrees.map(([name,u]):[string,number,number]=>[name,u,grid.minV+edgeInset]),
+ ...southTrees.map(([name,u]):[string,number,number]=>[name,u,grid.maxV-edgeInset]),
+ ...eastTrees.map(([name,v]):[string,number,number]=>[name,grid.maxU-edgeInset,v]),
 );
 export const scenery:Scenery[]=objects.map(([name,u,v])=>({name,...iso(u,v)}));
 

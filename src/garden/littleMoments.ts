@@ -1,3 +1,4 @@
+import {atOffset,benchDirection,benchLane,contactOffsets,facings,bodyOffset,type BenchSite} from './positions.ts';
 import {catRows} from './shontu.ts';
 import {groundPoint,iso,scenery} from './world.ts';
 import type {CharacterPose,Person,Point,WalkingMap} from './characters.ts';
@@ -8,7 +9,7 @@ export const activities={
  cuddle:[25,45,2,320], kiss:[3,5,1,420],
 } as const; // Minimum/maximum duration, selection weight, individual cooldown (seconds).
 export type Moment=keyof typeof activities;
-export type MomentPose={kind:Moment;elapsed:number;duration:number;initiator:Person};
+export type MomentPose={kind:Moment;elapsed:number;duration:number;initiator:Person;facing?:CharacterPose['direction']};
 export const momentRows=['hands','hug','shoulder','stars','flower','chase','hair','dance','cuddle','kiss','receive-kiss',...catRows] as const;
 export const momentRow=(m:MomentPose,person:Person)=>m.kind==='kiss'&&m.initiator!==person?'receive-kiss':m.kind;
 export function momentFrame(m:MomentPose){
@@ -49,7 +50,53 @@ function movingTargets(kind:Moment,c:XY,t:number,duration:number):Pair<Point>{
  }
  return [ground(shift(path(phase),-10,0)),ground(shift(path(phase),10,1))];
 }
-type Site={center:XY;points:Pair<Point>;routes:Pair<Point[]>;bench:boolean};
+type Site={center:XY;points:Pair<Point>;routes:Pair<Point[]>;bench:boolean;seatBench?:BenchSite};
+function handsWalk(c:XY,t:number){
+ const a=t*.00135;
+ const center=shift(c,28*Math.sin(a),13*Math.cos(a));
+ const u=28*Math.cos(a)-26*Math.sin(a),v=-28*Math.cos(a)-26*Math.sin(a);
+ const angle=Math.atan2(v,u)*180/Math.PI;
+ const facing=facings[(Math.round(angle/90)+4)%4];
+ const pair=[7.9,-7.9].map(side=>ground(atOffset(center,bodyOffset(side,0,angle)))) as Pair<Point>;
+ return {pair,facing};
+}
+function momentSite(kind:Moment,actors:Pair<Mover>,map:WalkingMap,bench:BenchSite|undefined,duration:number):Site|null{
+ const hosts=['labib','mehezad'] as const;
+ const mid=shift(screen(actors[0].point),(screen(actors[1].point).x-screen(actors[0].point).x)/2,
+  (screen(actors[1].point).y-screen(actors[0].point).y)/2);
+ const sitting=kind==='cuddle';
+ const centers=sitting?bench?[bench]:[]:[mid,...lawns].sort((a,b)=>gap(a,mid)-gap(b,mid));
+ for(const center of centers){
+  const moving=kind==='hands'||kind==='chase';
+  const track=(t:number)=>kind==='hands'?handsWalk(center,t).pair:movingTargets(kind,center,t,duration);
+  const points:Pair<Point>=sitting&&bench?hosts.map(p=>benchLane(bench,p)) as Pair<Point>:
+   moving?track(0):contactOffsets(kind).map(offset=>ground(atOffset(center,offset))) as Pair<Point>;
+  if(!points.every(p=>map.canWalk(p)))continue;
+  if(!sitting&&![[0,0],[17,0],[-17,0],[0,8],[0,-8]].every(([x,y])=>map.canWalk(ground(shift(center,x,y)))))continue;
+  if(moving){
+   let safe=true,last=points;
+   for(let t=120;t<duration;t+=120){
+    const next=track(t);
+    if(!next.every((p,i)=>map.canTravel(last[i],p))){safe=false;break;}
+    last=next;
+   }
+   if(!safe)continue;
+  }
+  const routes:Pair<Point[]>=[[],[]];
+  let reachable=true;
+  for(const i of [0,1] as const){
+   const entry=sitting&&bench?benchLane(bench,hosts[i],12):points[i];
+   const route=map.path(actors[i].point,entry);
+   if(!route||!map.canTravel(route.at(-1)??actors[i].point,entry)||!map.canTravel(entry,points[i])){
+    reachable=false;break;
+   }
+   routes[i]=[...route,entry,...(sitting?[points[i]]:[])];
+  }
+  if(reachable)return {center,points,routes,bench:sitting,seatBench:sitting?bench:undefined};
+ }
+ return null;
+}
+
 function makeSite(kind:Moment,actors:Pair<Mover>,map:WalkingMap,bench:XY,leader:Person,duration:number):Site|null{
  const origin=screen(actors[leader==='labib'?0:1].point);
  const seated=kind==='shoulder',moving=kind==='chase'||kind==='hands';
@@ -124,30 +171,31 @@ export class LittleMoments{
  private last:Moment|null=null;
  private cooldowns=new Map<Moment,number>();
  private readonly shared:boolean;
- constructor(shared=false){this.shared=shared;}
+ private readonly precise:boolean;
+ constructor(shared=false,precise=false){this.precise=precise;this.shared=shared;}
  get active(){return this.session!==null;}
  private schedule(now:number){this.next=now+45000+random(Math.floor(now/80))()*75000;}
  cancel(now:number){this.session=null;this.schedule(now);}
- begin(kind:Moment,now:number,night:boolean,actors:Pair<Mover>,map:WalkingMap,bench:XY,roll:()=>number){
+ begin(kind:Moment,now:number,night:boolean,actors:Pair<Mover>,map:WalkingMap,bench:XY,roll:()=>number,seatBench?:BenchSite){
   if(this.active||kind==='stars'&&!night)return false;
   const [min,max]=activities[kind],duration=(min+(max-min)*roll())*1000;
   const initiator=kind==='flower'||kind==='hair'?'labib':roll()<.5?'labib':'mehezad';
-  const site=makeSite(kind,actors,map,bench,initiator,duration);
+  const site=this.precise?momentSite(kind,actors,map,seatBench,duration):makeSite(kind,actors,map,bench,initiator,duration);
   if(!site)return false;
   this.session={kind,initiator,duration,site,deadline:now+20000,started:null,hugAfter:kind==='chase'&&roll()<.3};
   return true;
  }
- step(now:number,dt:number,night:boolean,eligible:boolean,actors:Pair<Mover>,map:WalkingMap,bench:XY){
+ step(now:number,dt:number,night:boolean,eligible:boolean,actors:Pair<Mover>,map:WalkingMap,bench:XY,seatBench?:BenchSite){
   if(!this.next)this.next=now+(this.shared?22000:80000)+random(Math.floor(now/80))()*(this.shared?16000:40000);
   if(!this.session&&eligible&&now>=this.next){
    this.schedule(now);
    const roll=random(Math.floor(now/80)),kind=selectMoment(now,night,this.last,this.cooldowns,roll());
-   if(kind)this.begin(kind,now,night,actors,map,bench,roll);
+   if(kind)this.begin(kind,now,night,actors,map,bench,roll,seatBench);
   }
   const s=this.session;if(!s)return null;
   if(s.kind==='stars'&&!night||s.started===null&&now>s.deadline){this.cancel(now);return null;}
   if(s.started===null){
-   for(const i of [0,1] as const)approach(actors[i],s.site.routes[i],dt*38,actors[1-i],map,s.site.bench);
+   for(const i of [0,1] as const)approach(actors[i],s.site.routes[i],dt*38,actors[1-i],map,s.site.bench&&!this.precise);
    if(s.site.routes.some(r=>r.length))return {bench:false};
    s.started=now;
   }
@@ -155,7 +203,7 @@ export class LittleMoments{
   if(elapsed>=s.duration){
    this.last=s.kind;this.cooldowns.set(s.kind,now+activities[s.kind][3]*1000);
    if(s.hugAfter&&now>=(this.cooldowns.get('hug')??0)&&distance(actors[0].point,actors[1].point)<32){
-    const site=makeSite('hug',actors,map,bench,s.initiator,4300);
+    const site=this.precise?momentSite('hug',actors,map,seatBench,4300):makeSite('hug',actors,map,bench,s.initiator,4300);
     if(!site){this.cancel(now);return null;}
     s.site=site;s.deadline=now+6000;
     s.kind='hug';s.hugAfter=false;s.duration=4300;s.started=null;
@@ -163,7 +211,8 @@ export class LittleMoments{
    }
    this.cancel(now);return null;
   }
-  if(s.kind==='dance'){
+  let facing:CharacterPose['direction']|undefined;
+  if(s.kind==='dance'&&!this.precise){
    const beat=elapsed*.0009,turn=Math.sin(beat),angle=turn*1.08;
    for(const i of [0,1] as const){
     const side=i===0?-1:1,p=ground(shift(s.site.center,side*9*Math.cos(angle),side*(1+7*Math.sin(angle))));
@@ -172,8 +221,12 @@ export class LittleMoments{
     actors[i].direction=toward(screen(p),s.site.center);
    }
   }else if(s.kind==='hands'||s.kind==='chase'){
-   const targets=movingTargets(s.kind,s.site.center,elapsed,s.duration);
-   const next=movingTargets(s.kind,s.site.center,Math.min(elapsed+80,s.duration),s.duration);
+   const fixed=this.precise&&s.kind==='hands';
+   const hands=fixed?handsWalk(s.site.center,elapsed):null;
+   const t=Math.min(elapsed+80,s.duration);
+   const targets=hands?.pair??movingTargets(s.kind,s.site.center,elapsed,s.duration);
+   const next=fixed?handsWalk(s.site.center,t).pair:movingTargets(s.kind,s.site.center,t,s.duration);
+   facing=hands?.facing;
    for(const i of [0,1] as const){
     if(!map.canTravel(actors[i].point,targets[i])){this.cancel(now);return null;}
     actors[i].point=targets[i];actors[i].direction=toward(screen(targets[i]),screen(next[i]));actors[i].pose='walk';
@@ -181,10 +234,10 @@ export class LittleMoments{
   }else{
    for(const i of [0,1] as const){
     actors[i].pose=s.site.bench||s.kind==='cuddle'?'sit':'idle';
-    actors[i].direction=s.kind==='stars'?'se':i===0?'se':'sw';
+    actors[i].direction=s.site.seatBench?benchDirection(s.site.seatBench):s.kind==='stars'?'se':i===0?'se':'sw';
    }
   }
-  const moment:MomentPose={kind:s.kind,elapsed,duration:s.duration,initiator:s.initiator};
+  const moment:MomentPose={kind:s.kind,elapsed,duration:s.duration,initiator:s.initiator,facing};
   return {moment,bench:s.site.bench};
  }
 }

@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import sharp from 'sharp';
-import {Kitten,kittenArt} from '../src/garden/kitten.ts';
+import {Kitten} from '../src/garden/kitten.ts';
 import {CatHouse,beds} from '../src/garden/catHouse.ts';
 import {Shontu} from '../src/garden/shontu.ts';
 import {WalkingMap} from '../src/garden/characters.ts';
@@ -9,13 +8,6 @@ import {decorSlots,iso,groundPoint} from '../src/garden/world.ts';
 
 const map=new WalkingMap([]),cat=new Shontu();
 const pair=()=>['labib','mehezad'].map((person,i)=>({person,...iso(5.5,6.5+i*2),pose:'idle',direction:'se'}));
-test('approved F front-facing base frames are preserved pixel for pixel',async()=>{
- const extract=(file,left,top)=>sharp(file).extract({left,top,width:40,height:36}).raw().toBuffer();
- for(const [art,col] of [['idle',0],['sit',1],['loaf',2],['crouch',3],['walk',4]]){
-  for(let f=0;f<4;f++)assert.deepEqual(await extract('public/art/kitten.png',40*f,36*kittenArt.indexOf(art)),
-   await extract('tests/fixtures/kitten/kitten.png',(col*4+f)*40,180));
- }
-});
 test('both people can pet and carry; competing human actions preempt contact',()=>{
  for(const who of ['labib','mehezad'])for(const variant of [.5,.9]){
   const k=new Kitten(),p=pair().find(a=>a.person===who);

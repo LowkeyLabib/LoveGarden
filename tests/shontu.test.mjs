@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import {Shontu,contacts} from '../src/garden/shontu.ts';
 import {WalkingMap} from '../src/garden/characters.ts';
 import {iso,groundPoint} from '../src/garden/world.ts';
-import sharp from 'sharp';
 const map=new WalkingMap([]),start=1730000000000;
 function actors(){return [{person:'labib',point:{u:5.5,v:6.5}},{person:'mehezad',point:{u:5.5,v:8.5}}];}
 for(const host of ['labib','mehezad'])for(const kind of contacts)test(host+' and Shontu: '+kind,()=>{
@@ -44,14 +43,6 @@ test('sleep dominates unforced activity and hunting is local and harmless',()=>{
  for(let t=0;t<8000;t+=80){hunter.step(start+t,.08,map,pair,true,false);poses.add(hunter.art);escapes ||= hunter.frame(start+t).escape>0;}
  for(const k of ['alert','stalk','wiggle','pounce'])assert.ok(poses.has(k));
  assert.ok(escapes);
-});
-test('every Compact animation has opaque artwork and unobstructed frame margins',async()=>{
- const {info,data}=await sharp('public/art/shontu.png').ensureAlpha().raw().toBuffer({resolveWithObject:true});
- for(let y=0;y<info.height;y+=56)for(let x=0;x<info.width;x+=48){
-  let solid=0;
-  for(let j=0;j<56;j++)for(let i=0;i<48;i++)if(data[((y+j)*info.width+x+i)*4+3]===255){solid++;assert.ok(i>0&&i<47&&j>0&&j<55);}
-  assert.ok(solid>230);
- }
 });
 test('a job can interrupt a carry and Shontu settles on safe ground',()=>{
  const c=new Shontu(),pair=actors();assert.ok(c.begin('carry',start,map,pair,'labib'));

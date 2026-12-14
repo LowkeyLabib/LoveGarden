@@ -25,3 +25,4 @@ src/garden/README.md
 *.pfx
 .DS_Store
 Thumbs.db
+dist-garden-preview/

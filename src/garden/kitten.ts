@@ -1,3 +1,4 @@
+import {atOffset,facingAngle,bodyOffset} from './positions.ts';
 import type {CharacterPose,Direction,Person,Point,WalkingMap} from './characters.ts';
 import {advance,route,type Shontu} from './shontu.ts';
 import {groundPoint,iso} from './world.ts';
@@ -17,6 +18,7 @@ export class Kitten{
  private until=0;private started=0;private nextRoute=0;
  private path:Point[]=[];private destination?:XY;private variant=0;
  private touching=false;private touchedAt=0;
+ contact(now:number){return this.touching?{host:this.host,elapsed:now-this.touchedAt,remaining:this.until-now,held:this.variant>.65}:undefined;}
  private petal?:{x:number;y:number;side:number};
  private petalPlay=false;
  reaction?:'alert'|'wiggle';
@@ -75,9 +77,10 @@ export class Kitten{
   }
   const canTouch=free&&!host.catPose&&!host.gesture&&!host.moment&&!host.boombox&&
    (host.pose==='idle'||(host.pose==='walk'&&this.touching&&this.variant>.65));
+  const gripPoint=map.precise?atOffset(host,bodyOffset(0,host.pose==='walk'?8:12,host.pose==='walk'?facingAngle(host.direction):0)):{x:host.x+10,y:host.y+3};
   if(this.touching){
    // Contacts decorate the human's current pose. A job or another activity always wins.
-   const grip={x:host.x+10,y:host.y+3},to=groundPoint(grip.x,grip.y);
+   const grip=gripPoint,to=groundPoint(grip.x,grip.y);
    const holding=this.variant>.65;
    if(!canTouch||gap(here,grip)>12||!map.canTravel(this.point,to)||remaining<=0){
     this.touching=false;this.until=now;
@@ -85,7 +88,7 @@ export class Kitten{
     this.point=to;this.direction='sw';
     this.lift=holding?15*Math.min(1,(now-this.touchedAt)/800,remaining/800):0;
     this.art=holding?'held':'petted';
-    host.direction=host.pose==='walk'&&host.direction.startsWith('n')?'ne':'se';
+    if(!map.precise||host.pose!=='walk')host.direction=host.pose==='walk'&&host.direction.startsWith('n')?'ne':'se';
     host.catPose=holding?(host.pose==='walk'?'cat-walk':'cat-lift'):'cat-pet';
     host.frame=Math.floor(now/240)%4;return;
    }
@@ -96,7 +99,7 @@ export class Kitten{
   }
   let target:XY|undefined,speed=36,settled:Art='flick';
   if(this.activity==='friend'){
-   target={x:host.x+10,y:host.y+3};
+   target=gripPoint;
    settled=this.variant<.25?'curl':'sit';
    if(canTouch&&this.variant>.35&&remaining>2200&&gap(here,target)<2){
     this.touching=true;this.touchedAt=now;this.until=Math.min(this.until,now+5800);return;
@@ -134,7 +137,7 @@ export class Kitten{
   const chase=!still&&time>=0&&time<2.72?this.petal:undefined;
   const petal=chase?{x:chase.x+chase.side*(6+5*time+25*Math.max(0,time-1)**1.25),
    y:chase.y-14+4*time-11*Math.max(0,time-1),opacity:Math.min(1,(2.72-time)*3)}:undefined;
-  return {...p,y:p.y-(still?0:this.lift),depth:p.y+.25,flip:dir.endsWith('w'),petal,
+  return {...p,y:p.y-(still?0:this.lift),depth:p.y+.25,flip:dir.endsWith('w'),direction:dir,art,frame:phase,lift:still?0:this.lift,petal,
    cell:kittenArt.indexOf(art)*8+(dir.startsWith('n')?4:0)+phase};
  }
 }

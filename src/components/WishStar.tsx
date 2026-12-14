@@ -29,8 +29,14 @@ export default function WishStar({bridge,player,chime}:{bridge:ViewBridge;player
    if(sent){
     for(let i=0;i<12;i++)stars.fillStyle(i%2?0xffedbd:0xd8bef4,1-t).fillRect(Math.round(Math.sin(i*7)*(12+36*t)),Math.round(-i*2-(still?0:64*t)),2,2);
    }else{
-    for(let i=1;i<=9;i++)stars.fillStyle(0xe8cffb,(10-i)*.08).fillRect(-i*3,-i,4,2);
-    stars.fillStyle(0xdcc4ef,.25).fillCircle(0,0,8).fillStyle(0xffedbb).fillRect(-6,-1,13,3).fillRect(-1,-6,3,13).fillStyle(0xfffced).fillRect(-2,-2,5,5);
+    for(let i=0;i<10;i++){
+     const dx=-i*4-2,dy=-Math.round(i*1.25);
+     stars.fillStyle(i<3?0xd9d8b5:0x93b5bb,(10-i)*.068).fillRect(dx,dy,Math.min(9,3+i),i<3?3:2);
+    }
+    stars.fillStyle(0xa9c2af,.18).fillCircle(0,0,10)
+     .fillStyle(0xccddc1,.72).fillRect(-6,0,13,1).fillRect(0,-5,1,11)
+     .fillStyle(0xfff4cf).fillRect(-2,-1,5,3).fillRect(-1,-2,3,5);
+    stars.fillStyle(0xc9d4aa,.68).fillRect(5,-4,2,1).fillRect(-7,4,1,1);
    }
   }
   draw();

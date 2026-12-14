@@ -1,0 +1,51 @@
+import atlas from './objects.json';
+import propsAtlas from '../garden-preview/art/props.json';
+import propsUrl from '../garden-preview/art/props.png?url';
+
+export const groundUrl='/art/garden/ground.png';
+export const rainbowUrl='/art/garden/rainbow.png';
+export const objectsUrl='/art/garden/objects.png';
+export const catHouseUrl='/art/garden/cat-house.png';
+export const benchSpriteUrl=(facing:number)=>`/art/garden/bench-${facing}.png`;
+export const moonReflectionUrl='/art/garden/moon-reflection.png';
+export {propsUrl};
+
+export type PropFrame=keyof typeof propsAtlas.frames;
+export const propArt:Partial<Record<string,{frame:PropFrame;scale:number}>>={
+ lantern:{frame:'lantern',scale:1},
+ cottage:{frame:'cottage',scale:.62},
+ sign:{frame:'sign',scale:1},
+};
+
+export const benchSprite={w:96,h:96,anchorX:48,anchorY:72,scale:.82};
+export const catHouseArt={w:84,h:80,anchorX:40,anchorY:51,scale:1};
+const fenceSize={w:56,h:48,anchorX:28,anchorY:36,scale:1};
+type StandaloneProp={url:string;w:number;h:number;anchorX:number;anchorY:number;scale:number};
+export const standaloneArt:Partial<Record<string,StandaloneProp>>={
+ fountain:{url:'/art/garden/fountain.png',w:74,h:66,anchorX:37,anchorY:47,scale:.9},
+ 'fence-x':{url:'/art/garden/fence-x.png',...fenceSize},
+ 'fence-y':{url:'/art/garden/fence-y.png',...fenceSize},
+ 'fence-post':{url:'/art/garden/fence-post.png',...fenceSize},
+};
+
+type DecorationArt={
+ url:string;sheetWidth:number;sheetHeight:number;
+ x:number;y:number;w:number;h:number;anchorX:number;anchorY:number;scale:number;
+};
+
+export function decorationArt(kind:string,facing=0):DecorationArt|undefined{
+ if(kind==='bench')return {url:benchSpriteUrl(facing),sheetWidth:benchSprite.w,sheetHeight:benchSprite.h,
+  x:0,y:0,...benchSprite};
+ if(kind==='cat-house')return {url:catHouseUrl,sheetWidth:catHouseArt.w,sheetHeight:catHouseArt.h,
+  x:0,y:0,...catHouseArt};
+ const standalone=standaloneArt[kind];
+ if(standalone)return {sheetWidth:standalone.w,sheetHeight:standalone.h,x:0,y:0,...standalone};
+ const prop=propArt[kind];
+ if(prop){
+  const {frame,pivot}=propsAtlas.frames[prop.frame];
+  return {url:propsUrl,sheetWidth:propsAtlas.meta.size.w,sheetHeight:propsAtlas.meta.size.h,...frame,
+   anchorX:pivot.x*frame.w,anchorY:pivot.y*frame.h,scale:prop.scale};
+ }
+ const frame=atlas.frames[kind as keyof typeof atlas.frames];
+ if(frame)return {url:objectsUrl,sheetWidth:atlas.width,sheetHeight:atlas.height,...frame,scale:1};
+}

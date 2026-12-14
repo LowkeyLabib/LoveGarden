@@ -1,4 +1,5 @@
 import { PixelSprite } from '../garden/PixelSprite';
+import { DecorationSprite } from '../garden/DecorationSprite';
 import type { CSSProperties } from 'react';
 export const flowerColors:Record<string,string>={rose:'#dc8b9e',daisy:'#edcc76',tulip:'#e5a386',lavender:'#a49bca',cosmos:'#db9db9',bluebell:'#89b4cc'};
 Object.assign(flowerColors,{
@@ -32,5 +33,7 @@ export function Icon({name,size=22,...rest}:{name:string;size?:number;className?
 }
 export function Flower({type='rose',stage=3,style}:{type?:string;stage?:number;style?:CSSProperties}){return <g style={style}><PixelSprite name={`flower-${type}-${stage}`} scale={2.4}/></g>;}
 export function GiftArt({kind='box'}:{kind?:string}){return <PixelSprite name={`gift-${kind}`} scale={2.2}/>;}
-export function DecorationArt({kind}:{kind:string}){return <PixelSprite name={kind} scale={1.2}/>;}
-export function ItemPicture({kind,gift=false}:{kind:string;gift?:boolean}){return <svg className="item-picture" viewBox="-65 -110 130 130" aria-hidden="true">{gift?<GiftArt kind={kind}/>:<DecorationArt kind={kind}/>}</svg>;}
+export function ItemPicture({kind,gift=false,facing=0}:{kind:string;gift?:boolean;facing?:number}){
+ if(!gift)return <DecorationSprite kind={kind} facing={facing} thumbnail/>;
+ return <svg className="item-picture" viewBox="-65 -110 130 130" aria-hidden="true"><GiftArt kind={kind}/></svg>;
+}

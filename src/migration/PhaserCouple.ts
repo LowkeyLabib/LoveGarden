@@ -1,184 +1,270 @@
 import Phaser from 'phaser';
-import {contactCell,momentCell,momentEffects,momentTexture} from '../garden/momentArt';
-import catFrames from '../garden/shontuFrames.json';
-import atlas from '../garden/characters.json';
-import fashion from '../garden/fashion.json';
 import {CharacterTimeline} from '../garden/characterTimeline';
-import {gestureFrame,wardrobeLayers,poses,directions} from '../garden/characterFrames';
 import type {CharacterPose,Person} from '../garden/characters';
+import {facingAngle,facings,humanScale,bodyOffset,atOffset,type BenchSite} from '../garden/positions';
 import type {GardenState} from '../lib/types';
+import {groundPoint} from '../garden/world';
 import type {TouchTargets} from './PhaserGarden';
-import {rainUmbrella} from '../garden/gardenTouches';
+import {Wardrobe,catClip,clipFor,drawCast,drawCastSmoke,drawCycle,walkStride} from './liveArt';
 
-const people:Person[]=['labib','mehezad'];
-const styles=new Set(fashion.styles);
-const clothingPath=(ref:string)=>'/art/wardrobe/'+ref.split('/').slice(1).join('-')+'.png';
-const poseRow=(person:Person,pose:string)=>{
- const ordinary=poses.indexOf(pose);
- return ordinary>=0?ordinary:poses.length+fashion.gesturePoses[person].indexOf(pose);
-};
-function actor(scene:Phaser.Scene,person:Person){
- const body=scene.add.image(0,0,'couple',person+'-idle-se-0').setOrigin(.5,49/56);
- const layers=Array.from({length:3},()=>scene.add.image(0,0,'__DEFAULT').setOrigin(.5,49/56).setVisible(false));
- const effects=scene.add.graphics();
- return {group:scene.add.container(0,0,[body,...layers,effects]),body,layers,effects};
-}
+type Image=Phaser.GameObjects.Image;
+type Point={x:number;y:number};
+type CastActor=Person|'shontu'|'kitten'|'pair';
+const people=['labib','mehezad'] as const;
+const midpoint=(a:Point,b:Point)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2});
+const wrap=(time:number,period:number)=>((time%period)+period)%period;
+const unit=(time:number,duration:number)=>Math.max(0,Math.min(1,time/duration));
+const mix=(from:Point,to:Point,t:number)=>({x:from.x+(to.x-from.x)*t,y:from.y+(to.y-from.y)*t});
 
-function drawExpression(g:Phaser.GameObjects.Graphics,p:CharacterPose,clock:number,reduced:boolean){
- g.clear();
- if(p.moment)momentEffects(p.moment,p.person,(x,y,w,h,color,alpha)=>g.fillStyle(color,alpha).fillRect(x,y,w,h));
- const side=p.direction.endsWith('w')?-1:1,t=p.gestureTime??0;
- if(p.gesture==='hurry'&&p.direction.startsWith('s')){
-  const y=-29+p.frame%2;
-  g.fillStyle(0x51333d).fillRect(-5,y,2,1).fillRect(-3,y+1,1,1).fillRect(1,y+1,2,1).fillRect(3,y,1,1);
- }
- if(p.gesture==='surprised'&&t<720){
-  g.fillStyle(0xb16a57).fillRect(-2,-50,4,8).fillStyle(0xfff1bb).fillRect(-1,-49,2,6).fillRect(-1,-41,2,2);
- }else if(p.gesture==='bonk'&&t>=745&&t<940){
-  const x=side*18;
-  g.fillStyle(0xffe29e).fillRect(x,-44,2,10).fillRect(x-4,-40,10,2);
- }else if(p.gesture==='embarrassed'&&t<700){
-  const x=side*10,y=-46+Math.floor(t/110);
-  g.fillStyle(0xa0d6da).fillRect(x,y,1,2).fillRect(x-1,y+2,3,3);
- }else if(p.gesture==='throw'&&t>=2250&&t<2740){
-  const arc=(t-2250)/490,x=Math.round(side*(18+28*arc)),y=Math.round(-34-18*arc+32*arc*arc);
-  const alpha=Math.min(1,(1-arc)/.22);
-  g.fillStyle(0xf0dfc4,alpha).fillRect(x-2,y,4,1).fillStyle(0xd38663,alpha).fillRect(x+2,y,1,1);
- }
- if(p.hearts||p.idleHeart){
-  const phase=reduced?0:((clock+(p.person==='labib'?700:1800))%1600)/1600;
-  for(let i=0;i<(p.hearts?2:1);i++){
-   const y=-44-i*4-Math.floor(phase*5),x=-3+i*9;
-   g.fillStyle(i?0xf2bdcb:0xe58cac,1-phase*.65).fillRect(x,y,2,1).fillRect(x+3,y,2,1)
-    .fillRect(x,y+1,5,2).fillRect(x+1,y+3,3,1).fillRect(x+2,y+4,1,1);
-  }
- }
-}
-
-// Positions and poses come exclusively from the existing director. The scene
-// interpolates between its 80 ms samples and owns no independent animation loop.
 export class PhaserCouple {
- private actors:Record<Person,ReturnType<typeof actor>>;
- private supportingHands:Phaser.GameObjects.Graphics;
- private cat:Phaser.GameObjects.Image;
- private kitten:Phaser.GameObjects.Image;
- private kittenPetal:Phaser.GameObjects.Image;
- private boxReady=false;
- private timeline=new CharacterTimeline();
- private outfits:Record<Person,string[]>={labib:[],mehezad:[]};
- private loading=new Set<string>();
- private fashion?:GardenState['fashion'];
+ private timeline=new CharacterTimeline(true);
+ private bodies:Record<CastActor,Image>;
+ private benchArt:Image;
+ private petal:Image;
+ private effects:Phaser.GameObjects.Graphics;
+ private smoke:Phaser.GameObjects.Graphics;
+ private wardrobe:Wardrobe;
  private state?:GardenState;
  private serverNow=0;
  private localNow=0;
- private refresh=true;
  private reduced=false;
- constructor(private scene:Phaser.Scene,private paintTouches:(targets:TouchTargets)=>void){
-  this.supportingHands=scene.add.graphics();
-  this.cat=scene.add.image(0,0,'shontu',0).setOrigin(.5,49/56).setScale(.85);
-  this.kitten=scene.add.image(0,0,'kitten',0).setOrigin(.5,30/36).setScale(.5);
-  this.kittenPetal=scene.add.image(0,0,'petal').setVisible(false);
-  const tex=scene.textures.get('couple');
-  for(const [name,f] of Object.entries(atlas.frames))tex.add(name,0,f.x,f.y,f.w,f.h);
-  this.actors={labib:actor(scene,'labib'),mehezad:actor(scene,'mehezad')};
+ private redraw=true;
+ private boxReady=false;
+ private seatedAt:Partial<Record<Person,{key:string;at:number}>>={};
+ private seatedTogetherAt?:number;
+ private hiddenBench?:Image;
+ private stride:Record<Person,{point?:Point;distance:number}>={labib:{distance:0},mehezad:{distance:0}};
+ private catPoints:Partial<Record<'kitten'|'shontu',Point>>={};
+
+ constructor(private scene:Phaser.Scene,private paintTouches:(targets:TouchTargets)=>void,
+  private getBench:(key:string)=>Image|undefined){
+  const image=()=>scene.add.image(0,0,'__DEFAULT').setVisible(false);
+  this.bodies={labib:image(),mehezad:image(),shontu:image(),kitten:image(),pair:image()};
+  this.benchArt=image();
+  this.petal=scene.add.image(0,0,'petal').setVisible(false);
+  this.effects=scene.add.graphics();
+  this.smoke=scene.add.graphics();
+  this.wardrobe=new Wardrobe(scene);
   scene.game.events.on(Phaser.Core.Events.PAUSE,this.pause,this);
-  scene.load.on(Phaser.Loader.Events.FILE_COMPLETE,this.loaded,this);
-  scene.load.on(Phaser.Loader.Events.FILE_LOAD_ERROR,this.failed,this);
-  scene.events.once(Phaser.Scenes.Events.SHUTDOWN,()=>{
-   scene.game.events.off(Phaser.Core.Events.PAUSE,this.pause,this);
-   scene.load.off(Phaser.Loader.Events.FILE_COMPLETE,this.loaded,this);
-   scene.load.off(Phaser.Loader.Events.FILE_LOAD_ERROR,this.failed,this);
-  });
+  scene.events.once(Phaser.Scenes.Events.SHUTDOWN,()=>scene.game.events.off(Phaser.Core.Events.PAUSE,this.pause,this));
  }
  get wildlife(){return this.timeline.cat(this.serverNow+performance.now()-this.localNow,this.reduced);}
  peekAtShontu(){
   this.timeline.peekAtShontu(this.serverNow+performance.now()-this.localNow,this.reduced);
-  this.refresh=true;
+  this.redraw=true;
  }
- private pause(){this.timeline.pause();this.refresh=true;}
- private loaded(key:string){if(this.loading.delete(key))this.refresh=true;}
- private failed(file:Phaser.Loader.File){this.loading.delete(file.key);}
+ private pause(){this.timeline.pause();this.redraw=true;}
  sync(state:GardenState,now:number){
   this.state=state;
-  this.serverNow=now;this.localNow=performance.now();this.refresh=true;
-  if(this.fashion===state.fashion)return;
-  this.fashion=state.fashion;this.outfits=wardrobeLayers(state.fashion);
-  for(const ref of [...this.outfits.labib,...this.outfits.mehezad]){
-   if(!styles.has(ref))continue;
-   for(const [key,path] of [[ref,clothingPath(ref)],['moment/'+ref,momentTexture(ref)]]){
-    if(this.scene.textures.exists(key)||this.loading.has(key))continue;
-    this.loading.add(key);
-    this.scene.load.spritesheet(key,path,{frameWidth:48,frameHeight:56});
+  this.serverNow=now;
+  this.localNow=performance.now();
+  this.redraw=true;
+  this.wardrobe.sync(state.fashion);
+ }
+ private cast(actor:CastActor,sheet:string,clip:string,progress:number,point:Point,depth=point.y,flip=false){
+  return drawCast(this.bodies[actor],this.wardrobe,sheet,clip,progress,point,depth,flip);
+ }
+ private drawBench(sheet:string,clip:string,phase:number,bench:BenchSite){
+  if(!drawCast(this.benchArt,this.wardrobe,'contact-'+sheet,clip,phase,bench,bench.y+.13))return false;
+  const image=this.getBench(bench.key);
+  image?.setVisible(false);
+  this.hiddenBench=image;
+  return true;
+ }
+ private human(p:CharacterPose,t:number,reduced:boolean){
+  const {person,direction:dir}=p;
+  const image=this.bodies[person];
+  const extras=person+'-activities';
+  if(p.gesture==='smoking'||p.gesture==='light'||p.pose==='smoke'||p.smokeHeld){
+   const name=p.gesture==='light'?'light':'smoke';
+   const sheet=dir==='se'?'contact-labib':'contact-live-smoke';
+   const clip=name+(dir==='se'?'':'-'+dir);
+   const duration=name==='light'?1100:3200;
+   const elapsed=p.pose==='smoke'||p.smokeHeld?t:(p.gestureTime??0)-(name==='light'?1100:2200);
+   const phase=p.smokeHeld?.85:name==='smoke'?wrap(elapsed,duration)/duration:unit(elapsed,duration);
+   if(this.cast(person,sheet,clip,phase,p,p.depth)){
+    drawCastSmoke(this.smoke,sheet,clip,elapsed,duration,p,{dir,loop:name==='smoke',held:p.smokeHeld?phase:undefined});
+    return;
    }
   }
-  if(this.loading.size&&!this.scene.load.isLoading())this.scene.load.start();
+  const action=p.touch?.pose==='passing-wave'?'wave':p.touch?.pose??(p.gesture==='hurry'&&p.pose==='walk'?'walk':p.gesture)??p.pose;
+  const extra=clipFor(extras,[action]);
+  if(extra){
+   const duration=action==='plant'||action==='water'?3100:1700;
+   const phase=reduced?.5:p.gestureTime!==undefined?unit(p.gestureTime,duration):wrap(t,duration)/duration;
+   this.cast(person,extras,action,phase,p,p.depth,dir==='sw'||dir==='nw');
+   return;
+  }
+  if(action==='walk'||p.pose==='walk'){
+   const record=this.stride[person];
+   // Stride follows ground distance, so the feet keep pace in every direction across the screen.
+   const last=record.point??p,from=groundPoint(last.x,last.y),to=groundPoint(p.x,p.y);
+   const step=Math.hypot(to.u-from.u,to.v-from.v)*Math.hypot(16,8);
+   record.point=p;
+   if(step<16)record.distance+=step;
+   const phase=Math.floor(record.distance/(walkStride[person]*.76)*16);
+   drawCycle(image,this.wardrobe,person,'walk-'+dir,phase,p,p.depth);
+   return;
+  }
+  this.stride[person].point=p;
+  const idle=wrap(t+(person==='labib'?0:1380),4600);
+  if(p.pose==='sit'){
+   this.cast(person,'contact-live-ground',person+'-'+dir,idle>4360?1:idle>2150?.5:0,p,p.depth);
+   return;
+  }
+  this.cast(person,person,'idle-'+dir,reduced?0:idle>4350?1:idle>2200?.5:0,p,p.depth);
  }
+
+ private catPoint(cat:'shontu'|'kitten',at:Point,reduced:boolean){
+  const previous=this.catPoints[cat]??at;
+  const point=reduced||Math.hypot(previous.x-at.x,previous.y-at.y)>10?at:mix(previous,at,.62);
+  this.catPoints[cat]=point;
+  return point;
+ }
+
  update(reduced:boolean){
-  if(!this.state||reduced&&this.reduced&&!this.refresh&&!this.loading.size&&!this.timeline.isPeeking)return;
+  if(!this.state||reduced&&this.reduced&&!this.redraw&&!this.timeline.isPeeking)return;
   this.reduced=reduced;
-  const now=this.serverNow+performance.now()-this.localNow;
-  const current=this.timeline.sample(this.state,now,reduced);
-  this.refresh=false;
-  const cat=this.timeline.cat(now,reduced);
-  const kitten=this.timeline.kitten(now,reduced);
-  this.kitten.setPosition(Math.round(kitten.x),Math.round(kitten.y)).setDepth(kitten.depth).setFlipX(kitten.flip).setFrame(kitten.cell);
-  this.kittenPetal.setVisible(!!kitten.petal);
-  if(kitten.petal)this.kittenPetal.setPosition(Math.round(kitten.petal.x),Math.round(kitten.petal.y)).setAlpha(kitten.petal.opacity).setDepth(kitten.depth+.05);
-  this.supportingHands.clear().setDepth(cat.depth+.1);
-  this.cat.setVisible(true).setPosition(Math.round(cat.x-cat.lift*.3),Math.round(cat.y-cat.lift)).setDepth(cat.depth)
-   .setFrame(catFrames.indexOf(cat.art)*16+directions.indexOf(cat.direction)*4+cat.frame);
+  this.redraw=false;
+  const state=this.state,now=this.serverNow+performance.now()-this.localNow;
+  const poses=this.timeline.sample(state,now,reduced).map(p=>{
+   const previous=this.timeline.previous.find(a=>a.person===p.person);
+   if(!previous||p.bench||Math.hypot(p.x-previous.x,p.y-previous.y)>13)return p;
+   return {...p,...mix(previous,p,this.timeline.progress),depth:previous.depth+(p.depth-previous.depth)*this.timeline.progress};
+  });
+  const labib=poses.find(p=>p.person==='labib'),mehezad=poses.find(p=>p.person==='mehezad');
+  const both=labib&&mehezad?[labib,mehezad] as const:undefined;
+  const adults=new Set(people);
+  Object.values(this.bodies).forEach(image=>image.setVisible(false));
+  this.benchArt.setVisible(false);
+  this.hiddenBench?.setVisible(true);
+  this.hiddenBench=undefined;
+  this.smoke.clear();
+  this.effects.clear();
+  const cat=this.timeline.cat(now,reduced),kitten=this.timeline.kitten(now,reduced);
   const targets:TouchTargets={};
-  if(this.timeline.shontuIsSleeping(now,reduced))targets.shontu={x:this.cat.x,y:this.cat.y-9};
+  let hideShontu=false,hideKitten=false;
+
+  if(both){
+   const [a,b]=both,center=midpoint(a,b),m=a.moment;
+   if(a.smokeContact&&b.smokeContact){
+    const flip=a.smokeContact.flip;
+    const phase=.495+unit(a.smokeContact.elapsed,2800)*.443;
+    if(this.cast('pair','contact-together','smoke-scene',phase,center,center.y+.12,flip)){
+     drawCastSmoke(this.smoke,'contact-together','smoke-scene',phase*9700,9700,center,{flip});
+     adults.clear();
+    }
+   }else if(m&&m.kind!=='chase'&&m.kind!=='cuddle'){
+    const dir=m.facing??'se';
+    const sheet=m.kind==='hands'&&['sw','ne'].includes(dir)?'live-walk':'together';
+    const clip=m.kind==='hands'&&dir!=='se'?'hands-'+dir:m.kind;
+    const phase=m.kind==='hands'?wrap(m.elapsed,910)/910:m.kind==='dance'?wrap(m.elapsed,1820)/1820:unit(m.elapsed,m.duration);
+    if(this.cast('pair','contact-'+sheet,clip,phase,center,center.y+.12))adults.clear();
+   }
+  }
+
+  const adultContact=!reduced&&this.timeline.shontuContact(now);
+  const kittenContact=!reduced&&this.timeline.kittenContact(now);
+  if(adultContact&&adults.has(adultContact.host)){
+   const {kind,host,elapsed,remaining}=adultContact;
+   const p=poses.find(a=>a.person===host);
+   if(p?.catPose){
+    const carrying=kind==='carry'||kind==='lift';
+    const walk=carrying&&p.pose==='walk';
+    const dir=walk?p.direction:'se';
+    const clip=kind==='couple'?'couple-shontu':(walk?'carry':kind==='carry'?'lift':kind)+'-shontu-'+dir;
+    const sheet=kind==='couple'?'live-couple-cat':'live-cats-'+host;
+    const at=kind==='couple'&&both?midpoint(...both):p;
+    const phase=walk?wrap(elapsed,960)/960:carrying
+     ?remaining<1100?.28+.42*unit(remaining,1100):.7*unit(elapsed,1050)
+     :kind==='lap'||kind==='cuddle'?wrap(elapsed,2400)/2400:wrap(elapsed,3300)/3300;
+    if(this.cast('pair','contact-'+sheet,clip,phase,at,at.y+.18)){
+     adults.delete(host);
+     if(kind==='couple')adults.clear();
+     hideShontu=true;
+    }
+   }
+  }else if(kittenContact&&adults.has(kittenContact.host)){
+   const {host,held,elapsed,remaining}=kittenContact;
+   const p=poses.find(a=>a.person===host);
+   if(p?.catPose){
+    const walking=held&&p.pose==='walk';
+    const dir=walking?p.direction:'se';
+    const lifting=held&&!walking;
+    const sheet=lifting?'contact-live-kitten-lift':'contact-live-cats-'+host;
+    const clip=lifting?host:(held?'carry':'pet')+'-kitten-'+dir;
+    const phase=walking?wrap(elapsed,960)/960:lifting?Math.min(.3+.4*unit(elapsed,900),.28+.42*unit(remaining,900)):
+     wrap(elapsed,3000)/3000;
+    if(this.cast('pair',sheet,clip,phase,p,p.y+.18)){
+     adults.delete(host);
+     hideKitten=true;
+    }
+   }
+  }
+
+  const seated=poses.filter(p=>p.bench&&adults.has(p.person));
   for(const person of people){
-   const a=this.actors[person],p=current.find(p=>p.person===person);
-   a.group.setVisible(!!p);
-   if(!p)continue;
-   const previous=this.timeline.previous.find(p=>p.person===person)??p;
-   const progress=this.timeline.progress;
-   const x=Math.round(previous.x+(p.x-previous.x)*progress);
-   const y=Math.round(previous.y+(p.y-previous.y)*progress);
-   const depth=previous.depth+(p.depth-previous.depth)*progress;
-   a.group.setPosition(x,y).setDepth(depth+x*.000001);
-   const frame=gestureFrame(p);
-   const cell=p.catPose?contactCell(p):p.moment?momentCell(p.moment,person,p.direction):null;
-   const bodyKey=cell?'moment/'+person:'couple';
-   const bodyFrame=cell?.index??(person+'-'+frame.pose+'-'+frame.direction+'-'+frame.frame);
-   if(a.body.texture.key!==bodyKey)a.body.setTexture(bodyKey,bodyFrame);
-   else if(a.body.frame.name!==String(bodyFrame))a.body.setFrame(bodyFrame);
-   const index=(poseRow(person,frame.pose)*4+directions.indexOf(frame.direction))*4+frame.frame;
-   a.layers.forEach((layer,i)=>{
-    const item=this.outfits[person][i],ref=item&&cell?'moment/'+item:item;
-    if(ref&&this.scene.textures.exists(ref))layer.setTexture(ref,cell?.index??index).setVisible(true);
-    else layer.setVisible(false);
-   });
-   drawExpression(a.effects,p,now,reduced);
-   if(p.boombox){
-    const g=a.effects, boxY=p.pose==='sit'?-6:-12;
-    g.fillStyle(0x342d38).fillRect(5,boxY,16,9).fillRect(9,boxY-3,7,3);
-    g.fillStyle(0xc9a780).fillRect(6,boxY+1,14,6);
-    g.fillStyle(0x494253).fillRect(7,boxY+2,4,4).fillRect(15,boxY+2,4,4);
-    if(this.state.musicPlaying){
-     targets.boombox={x:x+13,y:y+boxY+3};
-     const rise=reduced?4:Math.floor(now/150)%12;
-     g.fillStyle(0xffe5a7,1-rise/20).fillRect(21,boxY-3-rise,3,2).fillRect(23,boxY-7-rise,1,5).fillRect(24,boxY-7-rise,2,1);
-     g.fillStyle(0xf5a8ae).fillRect(12,boxY+2,2,reduced?2:1+Math.floor(now/190)%3);
-    }
-    if(p.pose==='sit'&&current.every(actor=>actor.pose==='sit')&&!this.boxReady){
-     this.boxReady=true;window.dispatchEvent(new Event('boombox-seated'));
-    }
+   const site=seated.find(p=>p.person===person)?.bench;
+   if(!site)delete this.seatedAt[person];
+   else if(this.seatedAt[person]?.key!==site.key+site.facing)this.seatedAt[person]={key:site.key+site.facing,at:now};
+  }
+  const seat=seated[0]?.bench;
+  if(seat&&seated.length===2&&seated[1].bench?.key===seat.key){
+   this.seatedTogetherAt??=now;
+   const dir=facings[seat.facing]??'se';
+   const elapsed=now-this.seatedTogetherAt;
+   const dwell=wrap(elapsed,15500);
+   const embrace=!!labib?.moment||dwell>2200&&dwell<10300;
+   const phase=labib?.moment?Math.min(1,unit(labib.moment.elapsed,1050),unit(labib.moment.duration-labib.moment.elapsed,880)):
+    Math.min(1,unit(dwell-2200,950),unit(10300-dwell,930));
+   const boombox=seated.some(p=>p.boombox);
+   const settle=seated.map(p=>({person:p.person,phase:p.standing??unit(now-(this.seatedAt[p.person]?.at??now),660)}));
+   const moving=settle.filter(s=>s.phase<1);
+   const one=moving.length===1&&!reduced?moving[0]:undefined;
+   const name=moving.length&&!reduced?one?'settle-'+one.person:'settle':boombox?'music':embrace&&!reduced?'embrace':'settle';
+   const progress=name==='music'?reduced?.5:wrap(now,2500)/2500:name==='embrace'?phase:
+    reduced?1:one?.phase??Math.min(...settle.map(s=>s.phase));
+   if(this.drawBench(one?'live-bench-edges':'live-bench',name+'-'+dir,progress,seat))for(const p of seated)adults.delete(p.person);
+  }else{
+   this.seatedTogetherAt=undefined;
+   const p=seated[0];
+   if(seat&&p){
+    const dir=facings[seat.facing]??'se',elapsed=now-(this.seatedAt[p.person]?.at??now);
+    const name=p.boombox?'music-live':state.angryMode&&p.person==='mehezad'?'rain-live':'seat-live';
+    const phase=name==='seat-live'?p.standing??(reduced?1:unit(elapsed,660)):reduced?.5:wrap(now,3500)/3500;
+    if(this.drawBench('live-'+p.person,name+'-'+dir,phase,seat))adults.delete(p.person);
    }
-   if(!this.state.boombox)this.boxReady=false;
-   if(this.state.angryMode&&!this.state.boombox&&person==='mehezad'&&p.pose==='sit'){
-    const g=a.effects;
-    for(const [x,y,w,h,color] of rainUmbrella)g.fillStyle(color).fillRect(x,y,w,h);
-   }
-   if(p.pose==='smoke'){
-    const rise=reduced?3:Math.floor(now/300)%8;
-    a.effects.fillStyle(0xdad6de,.55-rise*.04).fillRect(p.direction.endsWith('w')?-9:8,-15-rise,2,2);
-   }
-   if(p.catPose&&cat.lift>1){
-    this.supportingHands.fillStyle(person==='labib'?0xf5d2b1:0xf8d6c3).fillRect(x+5,y-12,4,2).fillRect(x+13,y-13,3,2);
-   }
+  }
+
+  for(const p of poses)if(adults.has(p.person))this.human(p,now,reduced);
+  for(const [name,frame,hidden] of [['shontu',cat,hideShontu],['kitten',kitten,hideKitten]] as const){
+   const ground={x:frame.x,y:name==='kitten'?frame.y+frame.lift:frame.y};
+   const at=this.catPoint(name,ground,reduced);
+   if(!hidden)drawCycle(this.bodies[name],this.wardrobe,name,catClip(name,frame.art,frame.direction),frame.frame,
+    {x:at.x,y:at.y-frame.lift},frame.depth+.1);
+  }
+  this.petal.setVisible(!!kitten.petal);
+  if(kitten.petal)this.petal.setPosition(Math.round(kitten.petal.x),Math.round(kitten.petal.y)).setAlpha(kitten.petal.opacity).setDepth(kitten.depth+.05);
+  if(this.timeline.shontuIsSleeping(now,reduced))targets.shontu={x:cat.x,y:cat.y-8};
+  const box=poses.find(p=>p.boombox);
+  if(box&&state.musicPlaying){
+   const point=box.bench?atOffset(box,bodyOffset(0,9,facingAngle(box.direction))):box;
+   const place={x:point.x,y:point.y-12};
+   targets.boombox=place;
+   const minute=reduced?4:Math.floor(now/150)%12;
+   this.effects.setDepth((seat?.y??box.y)+.6).fillStyle(0xffe5a7,1-minute/20)
+    .fillRect(place.x+8,place.y-3-minute,3,2).fillRect(place.x+10,place.y-7-minute,1,5);
+  }
+  if(box&&poses.every(actor=>actor.pose==='sit')&&!this.boxReady){
+   this.boxReady=true;
+   window.dispatchEvent(new Event('boombox-seated'));
+  }
+  if(!state.boombox)this.boxReady=false;
+  for(const p of poses)if(p.hearts||p.idleHeart){
+   const rise=reduced?0:Math.floor(wrap(now+(p.person==='labib'?0:800),1600)/220);
+   this.effects.setDepth(Math.max(this.effects.depth,p.depth+.5)).fillStyle(0xeb91ab,.85-rise*.07)
+    .fillRect(p.x-3,p.y-47-rise,2,2).fillRect(p.x+1,p.y-47-rise,2,2)
+    .fillRect(p.x-3,p.y-46-rise,6,2).fillRect(p.x-2,p.y-44-rise,4,1).fillRect(p.x-1,p.y-43-rise,2,1);
   }
   this.paintTouches(targets);
  }

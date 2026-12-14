@@ -29,6 +29,10 @@ await db.query("select public.hide_gift('30000000-0000-0000-0000-000000000001',0
 await db.exec('reset role');
 await db.exec("update public.seeds set watered_at=clock_timestamp()-interval '1 day' where spot in (0,2); update public.seeds set opened_at=clock_timestamp()-interval '2 hours' where spot=2");
 await db.query("insert into public.wallets(user_id,balance) values($1,1500)",[caretaker]);
+if(process.env.LOVEGARDEN_DECORATED_DEMO==='1')await db.query(
+ "insert into public.inventory(id,user_id,catalog_id) values($1,$2,'bench'),($3,$2,'flower-cart'),($4,$2,'koi-pond')",
+ ['40000000-0000-0000-0000-000000000011',caretaker,'40000000-0000-0000-0000-000000000012','40000000-0000-0000-0000-000000000013']);
+
 const orphan='90000000-0000-0000-0000-000000000001.mp3';
 await db.exec("update private.dedication_cleanup_window set ready_at=clock_timestamp()-interval '1 hour'");
 await db.query("insert into storage.objects(bucket_id,name,created_at) values('dedications',$1,now()-interval '8 days')",[orphan]);
@@ -36,12 +40,12 @@ const sampleTrack={bytes:await readFile(resolve('public/audio/soundtrack/window-
 fileMap.set('dedications/'+orphan,sampleTrack);
 
 const tables=new Set('seeds gifts garden_flowers garden_gifts flower_content gift_content boombox_scene decorations store_catalog profiles fashion_catalog fashion_variants fashion_ownership character_wardrobe inventory wallets point_transactions'.split(' '));
-const rpcs=new Set('garden_clock plant_seed hide_gift water_seed open_memory remove_seed purchase place_decoration purchase_fashion equip_fashion set_angry_mode set_rainbow_mode set_no_data_mode queue_mp3 dedication_offer authorize_dedication dedication_receipt publish_boombox_scene listen_to_dedication ack_mp3 boombox_history_page dedication_cleanup_candidates'.split(' '));
+const rpcs=new Set('garden_clock plant_seed hide_gift water_seed open_memory remove_seed purchase place_decoration place_decoration_at purchase_fashion equip_fashion set_angry_mode set_rainbow_mode set_no_data_mode queue_mp3 dedication_offer authorize_dedication dedication_receipt publish_boombox_scene listen_to_dedication ack_mp3 boombox_history_page dedication_cleanup_candidates'.split(' '));
 const events={
  plant_seed:[['seeds','INSERT']],water_seed:[['seeds','UPDATE']],remove_seed:[['seeds','UPDATE']],
  hide_gift:[['gifts','INSERT']],open_memory:[['seeds','UPDATE'],['gifts','UPDATE'],['wallets','UPDATE']],
  purchase:[['inventory','INSERT'],['wallets','UPDATE']],purchase_fashion:[['fashion_ownership','INSERT'],['wallets','UPDATE']],
- place_decoration:[['decorations','UPDATE']],equip_fashion:[['character_wardrobe','UPDATE']],
+ place_decoration:[['decorations','UPDATE']],place_decoration_at:[['decorations','UPDATE']],equip_fashion:[['character_wardrobe','UPDATE']],
  dedication_receipt:[['boombox_scene','UPDATE']],publish_boombox_scene:[['boombox_scene','UPDATE']],
  set_angry_mode:[['game_clock','UPDATE']],set_rainbow_mode:[['game_clock','UPDATE']],set_no_data_mode:[['game_clock','UPDATE']]
 };

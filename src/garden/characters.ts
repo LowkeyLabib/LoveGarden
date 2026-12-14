@@ -4,36 +4,54 @@ import {CatHouse} from './catHouse.ts';
 import {LittleMoments,type MomentPose} from './littleMoments.ts';
 import {clockState} from '../lib/clock.mjs';
 import type {GardenState,Seed} from '../lib/types';
-import {iso,groundPoint,scenery,decorSlots,grid,pondRadius,spots,retiredSpots,decorationRadius,spotById} from './world.ts';
+import {iso,groundPoint,scenery,decorationPoint,grid,pondRadius,spots,retiredSpots,decorationRadius,spotById} from './world.ts';
 import {isActiveFlower,flowerExpiresAt} from '../lib/flowers.ts';
+import {CastReviewSpace} from './castReviewSpace.ts';
+import {benchDirection,benchLane,benchSites,bodyOffset,type BenchSite} from './positions.ts';
 import {benchScoot,DedicationMoves,PassingWave} from './gardenTouches.ts';
 export type Person='labib'|'mehezad';
 export type Pose='idle'|'walk'|'sit'|'plant'|'water'|'sad'|'smoke';
 export type Direction='se'|'sw'|'ne'|'nw';
 export type Point={u:number;v:number};
 export type Gesture='lookout'|'light'|'smoking'|'surprised'|'hurry'|'scold'|'bonk'|'snatch'|'throw'|'embarrassed';
-export type CharacterPose={person:Person;pose:Pose;direction:Direction;frame:number;x:number;y:number;depth:number;hearts:boolean;gesture?:Gesture;gestureTime?:number;boombox?:boolean;idleHeart?:boolean;moment?:MomentPose;catPose?:HumanCatPose;touch?:{pose:'shoe-tap'|'speaker-tilt'|'passing-wave';frame:number}};
+export type CharacterPose={person:Person;pose:Pose;direction:Direction;frame:number;x:number;y:number;depth:number;hearts:boolean;gesture?:Gesture;gestureTime?:number;boombox?:boolean;idleHeart?:boolean;moment?:MomentPose;catPose?:HumanCatPose;bench?:BenchSite;standing?:number;smokeHeld?:boolean;smokeContact?:{elapsed:number;flip:boolean};touch?:{pose:'shoe-tap'|'speaker-tilt'|'passing-wave';frame:number}};
 type Job={key:string;seedId:string;kind:'plant'|'water';spot:number;time:number};
-type Actor={person:Person;point:Point;direction:Direction;pose:Pose;route:Point[];goal:string;queue:Job[];job:Job|null;holdUntil:number;blocked:boolean;retryAt:number};
-type Activity={target:Point;goal:string;rest?:Pose;seat?:Point;speed?:number};
+type Actor={person:Person;point:Point;direction:Direction;pose:Pose;route:Point[];goal:string;queue:Job[];job:Job|null;holdUntil:number;blocked:boolean;retryAt:number;seat?:BenchSite;standUntil?:number};
+type Activity={target:Point;goal:string;rest?:Pose;seat?:Point;bench?:BenchSite;speed?:number};
 const inverse=groundPoint;
 const walkBounds={minU:grid.minU+1,maxU:grid.maxU-1,minV:grid.minV+1,maxV:grid.maxV-1};
 const distance=(a:Point,b:Point)=>{const aa=iso(a.u,a.v),bb=iso(b.u,b.v);return Math.hypot(aa.x-bb.x,aa.y-bb.y);};
 const between=(a:Point,b:Point,t:number):Point=>({u:a.u+(b.u-a.u)*t,v:a.v+(b.v-a.v)*t});
+// Screen length of one tile along an iso axis. Walking is paced in ground distance on this
+// scale, so a stroll keeps the same speed and stride in every direction across the screen.
+const axisLength=Math.hypot(16,8);
+const groundLength=(a:Point,b:Point)=>Math.hypot(b.u-a.u,b.v-a.v)*axisLength;
+const facingAngles:Record<Direction,number>={se:0,sw:90,nw:180,ne:270};
+/** Nearest of the four iso facings, keeping the current one until the heading is clearly past the diagonal. */
+export function walkFacing(current:Direction,from:Point,to:Point):Direction{
+ const heading=Math.atan2(to.v-from.v,to.u-from.u)*180/Math.PI;
+ const off=Math.abs(((heading-facingAngles[current])%360+540)%360-180);
+ return off<=58?current:directionTo(from,to);
+}
 export function directionTo(a:Point,b:Point):Direction{const aa=iso(a.u,a.v),bb=iso(b.u,b.v);return `${bb.y<aa.y?'n':'s'}${bb.x<aa.x?'w':'e'}`;}
 const size=(name:string)=>name==='cottage'?1.7:name==='sign'?1:name==='fountain'?1.1:/oak|pine|willow|cherry|tree/.test(name)?.85:name==='bench'?.65:/bush|hydrangea|rock/.test(name)?.55:.3;
 export class WalkingMap{
  private obstacles:{point:Point;radius:number}[];
  private storm:boolean;
  private walkableCells=new Map<string,boolean>();
+ private walkableEdges=new Map<string,boolean>();
  private beds:typeof spots;
- constructor(decorations:GardenState['decorations'],storm=false,outerMask=0){
+ private footprints?:CastReviewSpace;
+ get precise(){return !!this.footprints;}
+ constructor(decorations:GardenState['decorations'],storm=false,outerMask=0,layout?:{state:GardenState;now:number}){
+  if(layout){this.footprints=new CastReviewSpace();this.footprints.sync(layout.state,layout.now);}
   this.beds=outerMask?[...spots,...retiredSpots.filter((_,i)=>outerMask&(1<<i))]:spots;
   this.storm=storm;
-  this.obstacles=[...scenery.filter(s=>/oak|pine|willow|cherry|cottage|sign|bench|bush|hydrangea|rock/.test(s.name)).map(s=>({point:inverse(s.x,s.y),radius:size(s.name)})),...decorations.flatMap(d=>{const p=decorSlots[d.slot];return p?[{point:p,radius:decorationRadius(d.catalog_id)||size(d.catalog_id)}]:[];})];
+  this.obstacles=[...scenery.filter(s=>/oak|pine|willow|cherry|cottage|sign|bench|bush|hydrangea|rock/.test(s.name)).map(s=>({point:inverse(s.x,s.y),radius:size(s.name)})),...decorations.flatMap(d=>{const p=decorationPoint(d);return p?[{point:p,radius:decorationRadius(d.catalog_id)||size(d.catalog_id)}]:[];})];
  }
  canWalk(p:Point){
   if(p.u<walkBounds.minU||p.u>walkBounds.maxU||p.v<walkBounds.minV||p.v>walkBounds.maxV)return false;
+  if(this.footprints)return this.footprints.clear(iso(p.u,p.v),.32);
   if(this.storm)return true;
   if(pondRadius(p.u,p.v)<1.11)return false;
   if(this.beds.some(spot=>Math.abs(p.u-spot.u)<.8&&Math.abs(p.v-spot.v)<.8))return false;
@@ -68,6 +86,15 @@ export class WalkingMap{
   this.walkableCells.set(key,valid);
   return valid;
  }
+ private edgeIsWalkable(from:Point,to:Point){
+  if(!this.footprints)return true;
+  const key=`${from.u+to.u},${from.v+to.v}`;
+  const cached=this.walkableEdges.get(key);
+  if(cached!==undefined)return cached;
+  const clear=this.canTravel(from,to);
+  this.walkableEdges.set(key,clear);
+  return clear;
+ }
  path(from:Point,to:Point,avoid?:Point):Point[]|null{
   const start=this.nearest(from,this.canWalk(from),avoid),end=this.nearest(to);if(!start||!end)return null;
   const clearance=avoid?Math.min(19,distance(start,avoid)):0;
@@ -76,14 +103,42 @@ export class WalkingMap{
    const p=queue[i];if(key(p)===key(end)){found=p;break;}
    for(const [du,dv] of [[.5,0],[0,.5],[-.5,0],[0,-.5]]){
     const q={u:p.u+du,v:p.v+dv};
-    if(!parents.has(key(q))&&this.cellIsWalkable(q)&&(!avoid||distance(q,avoid)>=clearance)){
+    if(!parents.has(key(q))&&this.cellIsWalkable(q)&&this.edgeIsWalkable(p,q)&&(!avoid||distance(q,avoid)>=clearance)){
      parents.set(key(q),p);queue.push(q);
     }
    }
   }
   if(!found)return null;
   const route:Point[]=[];for(let p:Point|null=found;p;p=parents.get(key(p))??null)route.unshift(p);
-  if(distance(from,route[0])<.5)route.shift();return route;
+  if(distance(from,route[0])<.5)route.shift();
+  // Routes end on the exact target when it is reachable, never on a grid cell just past it.
+  if(this.footprints&&this.canWalk(to)&&distance(route[route.length-1]??from,to)>.01)route.push(to);
+  return this.footprints?this.straighten(from,route,avoid,clearance):route;
+ }
+ /**
+  * The grid search walks in half-tile steps along the two axes, which reads as a staircase with a
+  * turn every few steps. Keep only the corners that are needed: from each corner, go straight to
+  * the farthest later point that is still a clear, walkable line.
+  */
+ private straighten(from:Point,route:Point[],avoid:Point|undefined,clearance:number){
+  if(route.length<3)return route;
+  const clear=(a:Point,b:Point)=>{
+   if(!this.canTravel(a,b))return false;
+   if(!avoid)return true;
+   const steps=Math.max(1,Math.ceil(distance(a,b)/2));
+   for(let i=0;i<=steps;i++)if(distance(between(a,b,i/steps),avoid)<clearance)return false;
+   return true;
+  };
+  const start=this.canWalk(from)?from:route[0];
+  const out:Point[]=[];
+  let anchor=start,i=start===route[0]?1:0;
+  if(start===route[0])out.push(route[0]);
+  while(i<route.length){
+   let j=i;
+   while(j+1<route.length&&clear(anchor,route[j+1]))j++;
+   out.push(route[j]);anchor=route[j];i=j+1;
+  }
+  return out;
  }
 }
 const actor=(person:Person,point:Point):Actor=>({person,point,direction:'se',pose:'idle',route:[],goal:'',queue:[],job:null,holdUntil:0,blocked:false,retryAt:0});
@@ -106,7 +161,7 @@ const sceneDuration=2800;
 type SmokingScene=
  |{kind:'sneak-away';spot:Point;until:number}
  |{kind:'smoking';started:number;until:number}
- |{kind:'caught';detected:number;until:number;arrived:number|null;approach:Point}
+ |{kind:'caught';detected:number;until:number;arrived:number|null;approach:Point;flip?:boolean}
  |{kind:'embarrassed';started:number;until:number};
 type Mark={point:Point;at:number};
 
@@ -135,15 +190,19 @@ class WalkingTrail{
  }
 }
 
-function advance(a:Actor,seconds:number,speed:number,other?:Point,onStep?:(point:Point)=>void){
+function advance(a:Actor,seconds:number,speed:number,other?:Point,onStep?:(point:Point)=>void,map?:WalkingMap,gap=17){
+ // `remaining` is a walking budget; `moved` is returned in screen length, which trails are measured in.
  let remaining=seconds*speed,moved=0;
  while(a.route.length&&remaining>0){
-  const next=a.route[0],length=distance(a.point,next),step=Math.min(remaining,length);
+  const next=a.route[0],length=distance(a.point,next);
+  const scale=map?.precise&&length>.001?length/groundLength(a.point,next):1;
+  const step=Math.min(remaining*scale,length);
   const point=step>=length?next:between(a.point,next,step/length);
   // A standing character yields space. Routes still progress if the pair starts close.
-  if(other&&distance(point,other)<17&&distance(point,other)<distance(a.point,other)-.001)break;
-  if(length>.01)a.direction=directionTo(a.point,next);
-  a.point=point;onStep?.(point);moved+=step;remaining-=step;
+  if(other&&distance(point,other)<gap&&distance(point,other)<distance(a.point,other)-.001)break;
+  if(map&&!map.canTravel(a.point,point)){a.route=[];a.blocked=true;break;}
+  if(length>.01)a.direction=map?.precise?walkFacing(a.direction,a.point,next):directionTo(a.point,next);
+  a.point=point;onStep?.(point);moved+=step;remaining-=step/scale;
   if(step>=length)a.route.shift();
  }
  return moved;
@@ -155,6 +214,9 @@ export class CharacterDirector{
  private actors=[this.labib,this.mehezad];
  private trail=new WalkingTrail(this.mehezad.point);
  private followingAt:number|null=null;
+ private followSpeed=0;
+ private followWalking=false;
+ private followStill=0;
  private joinAt:number|null=null;
  private retryFollowAt=0;
  private stoppedAt=0;
@@ -180,14 +242,17 @@ export class CharacterDirector{
  private wave=new PassingWave(now=>hash(Math.floor(now/80))/4294967296);
  private rainSmokeAt=0;
  private bench=scenery.find(s=>s.name==='bench')!;
+ private benchSite?:BenchSite;
+ private gifts?:GardenState['gifts'];
 
  private readonly shared:boolean;
- constructor(shared=false){this.shared=shared;this.moments=new LittleMoments(shared);}
+ private readonly precise:boolean;
+ constructor(shared=false,precise=false){this.precise=precise;this.shared=shared;this.moments=new LittleMoments(shared,precise);}
 
  adopt(poses:CharacterPose[]){
   for(const actor of this.actors){
    const pose=poses.find(p=>p.person===actor.person);
-   if(pose){actor.point=inverse(pose.x,pose.y);actor.direction=pose.direction;}
+   if(pose){actor.point=inverse(pose.x,pose.y);actor.direction=pose.direction;actor.seat=pose.bench;actor.pose=pose.pose;}
   }
   this.resetTrail();
  }
@@ -209,20 +274,37 @@ export class CharacterDirector{
   if(this.labib.goal==='follow'){this.labib.goal='';this.labib.route=[];}
  }
 
+ private readyToLeave(a:Actor,goal:string,now:number){
+  if(!this.precise||!a.seat||a.goal===goal)return true;
+  a.standUntil??=now+570;
+  if(now<a.standUntil)return false;
+  a.standUntil=undefined;
+  a.seat=undefined;
+  return true;
+ }
+
  private walk(a:Actor,activity:Activity,seconds:number,now:number,other?:Point,onStep?:(point:Point)=>void){
-  const {target,goal,rest='idle',seat,speed=34}=activity;
+  const {target,goal,rest='idle',seat,bench,speed=34}=activity;
+  if(!this.readyToLeave(a,goal,now))return 0;
   if(a.goal!==goal){
    a.goal=goal;a.holdUntil=0;a.retryAt=now+500;
    const route=this.map.path(a.point,target);
    a.blocked=route===null;a.route=route??[];
-   if(route&&seat)a.route.push(seat);
+   if(route&&seat&&(!this.precise||this.map.canTravel(route.at(-1)??a.point,seat)))a.route.push(seat);
+   else if(seat&&this.precise){a.blocked=true;a.route=[];}
    if(a.blocked&&a.job){a.job=null;a.goal='';}
   }
-  const moved=advance(a,seconds,speed,other,onStep);
+  // Yielding is for someone walking. A partner already seated on this bench cannot make way,
+  // and the bench's footprint keeps the arrival out of her seat, so walk on round her.
+  const partner=this.actors.find(actor=>actor!==a);
+  const seated=bench&&partner?.pose==='sit'&&partner.seat?.key===bench.key;
+  // Bench lanes keep the two seats 14.2 apart, and each approach point 11.4 from the other
+  // seat, so the gap near a bench must stay under 11.4 or whoever arrives second is stuck.
+  const moved=advance(a,seconds,speed,seated?undefined:other,onStep,this.precise?this.map:undefined,bench?10:17);
   if(moved<.01&&a.route.length&&other&&now>=a.retryAt){
    a.retryAt=now+1200;
    const detour=this.map.path(a.point,target,other);
-   if(detour)a.route=seat?[...detour,seat]:detour;
+   if(detour&&(!seat||!this.precise||this.map.canTravel(detour.at(-1)??a.point,seat)))a.route=seat?[...detour,seat]:detour;
   }
   a.pose=moved>.01?'walk':a.route.length||a.blocked||distance(a.point,seat??target)>28?'idle':rest;
   if(!a.route.length&&a.job&&!a.blocked){
@@ -231,16 +313,19 @@ export class CharacterDirector{
    if(!a.holdUntil)a.holdUntil=now+4200;
    if(now>=a.holdUntil){a.job=null;a.goal='';a.holdUntil=0;a.pose='idle';}
   }
-  if(seat&&a.pose==='sit')a.direction=goal.startsWith('bench-')?'sw':'se';
+  a.seat=a.pose==='sit'?bench:undefined;
+  if(seat&&a.pose==='sit')a.direction=bench?benchDirection(bench):goal.startsWith('bench-')?'sw':'se';
   if(a.pose==='sad')a.direction='se';
   return moved;
  }
 
  private follow(seconds:number,now:number,gap:number){
   const a=this.labib,b=this.mehezad;
+  if(!this.readyToLeave(a,'follow',now))return;
   if(a.goal!=='follow'){
    a.goal='follow';a.route=[];
    this.followingAt=null;this.joinAt=null;this.retryFollowAt=0;
+   this.followSpeed=0;this.followWalking=false;this.followStill=0;
   }
   const targetAt=this.trail.end-gap;
   a.pose='idle';
@@ -262,23 +347,44 @@ export class CharacterDirector{
     this.retryFollowAt=now+1200;
    }
   }
-  if(this.followingAt!==null){
+  if(this.followingAt!==null&&this.precise)this.followPaced(a,b,targetAt,seconds);
+  else if(this.followingAt!==null){
    const difference=targetAt-this.followingAt;
    const speed=difference<0?15:difference>14?43:Math.min(34,16+difference*2);
    const step=Math.sign(difference)*Math.min(Math.abs(difference),speed*seconds);
    a.route=Math.abs(step)>.02?this.trail.route(this.followingAt,this.followingAt+step):[];
-   const moved=advance(a,seconds,speed,b.point);
+   const moved=advance(a,seconds,speed,b.point,undefined,this.precise?this.map:undefined);
    this.followingAt+=Math.sign(difference)*moved;
    if(moved>.01){
     a.pose='walk';
     if(difference<0)a.direction=directionTo(a.point,b.point);
    }
   }else if(this.joinAt!==null){
-   if(advance(a,seconds,44,b.point)>.01)a.pose='walk';
+   if(advance(a,seconds,44,b.point,undefined,this.precise?this.map:undefined)>.01)a.pose='walk';
    if(!a.route.length){this.followingAt=this.joinAt;this.joinAt=null;}
    else if(a.pose==='idle'&&now>=this.retryFollowAt){this.joinAt=null;a.route=[];}
   }
-  if(a.pose==='idle')a.direction=directionTo(a.point,b.point);
+  if(a.pose==='idle'&&(!this.precise||this.followStill>=.6))a.direction=directionTo(a.point,b.point);
+ }
+
+ /**
+  * Pacing for walking behind Mehezad on her trail. He never steps backwards: when he is
+  * close behind her he slows and waits, and he only sets off again once she has a few steps' lead.
+  * The pace eases up and down instead of jumping between speeds.
+  */
+ private followPaced(a:Actor,b:Actor,targetAt:number,seconds:number){
+  const lead=targetAt-this.followingAt!;
+  if(this.followWalking?lead<.75:lead>7)this.followWalking=!this.followWalking;
+  const cruise=34+Math.max(0,Math.min(9,(lead-10)*.6));
+  const arrive=Math.sqrt(2*95*Math.max(0,lead));
+  const want=this.followWalking?Math.min(cruise,arrive):0;
+  this.followSpeed=want<this.followSpeed?want:Math.min(want,this.followSpeed+70*seconds);
+  const step=Math.min(Math.max(0,lead),this.followSpeed*seconds*2);
+  a.route=step>.02?this.trail.route(this.followingAt!,this.followingAt!+step):[];
+  const moved=a.route.length?advance(a,seconds,this.followSpeed,b.point,undefined,this.map):0;
+  this.followingAt!+=moved;
+  if(moved>.01){a.pose='walk';this.followStill=0;}
+  else{this.followStill+=seconds;if(this.followWalking&&this.followStill>.3)this.followSpeed=0;}
  }
 
  private updateSmoking(now:number,cycle:number,phase:number,busy:boolean){
@@ -310,19 +416,20 @@ export class CharacterDirector{
    if(now>=scene.until)this.scene=null;
    else if(now-scene.started>=2200&&separation<83){
     const here=iso(a.point.u,a.point.v);
-    const approach=[-1,1].map(sign=>inverse(here.x+sign*21,here.y+2))
-     .filter(p=>this.map.canWalk(p)).sort((p,q)=>distance(p,b.point)-distance(q,b.point))[0];
-    if(approach)this.scene={kind:'caught',detected:now,until:now+6800,arrived:null,approach};
+    const reach=this.precise?bodyOffset(0,22,-38):{x:21,y:2};
+    const approach=[-1,1].map(sign=>({point:inverse(here.x+sign*reach.x,here.y+reach.y),flip:sign<0}))
+     .filter(p=>this.map.canWalk(p.point)).sort((p,q)=>distance(p.point,b.point)-distance(q.point,b.point))[0];
+    if(approach)this.scene={kind:'caught',detected:now,until:now+6800,arrived:null,approach:approach.point,flip:approach.flip};
    }
   }else if(scene.kind==='caught'){
    if(scene.arrived!==null){
     if(now-scene.arrived>=sceneDuration)this.scene={kind:'embarrassed',started:now,until:now+30_000};
-   }else if(separation<=29)scene.arrived=now;
+   }else if(this.precise?distance(b.point,scene.approach)<1.8:separation<=29)scene.arrived=now;
    else if(now>=scene.until)this.scene=null;
   }else if(now>=scene.until)this.scene=null;
  }
 
- private gesture(person:Person,now:number):{gesture?:Gesture;gestureTime?:number}{
+ private gesture(person:Person,now:number):{gesture?:Gesture;gestureTime?:number;smokeHeld?:boolean}{
   const scene=this.scene;
   if(!scene)return {};
   const labib=person==='labib';
@@ -331,7 +438,7 @@ export class CharacterDirector{
    return {gesture:time<1100?'lookout':time<2200?'light':'smoking',gestureTime:time};
   }
   if(scene.kind==='caught'){
-   if(scene.arrived===null)return {gesture:labib?'surprised':'hurry',gestureTime:now-scene.detected};
+   if(scene.arrived===null)return {gesture:labib?'surprised':'hurry',gestureTime:now-scene.detected,smokeHeld:labib&&this.precise};
    const time=now-scene.arrived;
    if(labib)return time<1050?{gesture:'surprised',gestureTime:now-scene.detected}:
     {gesture:'embarrassed',gestureTime:time-1050};
@@ -358,6 +465,7 @@ export class CharacterDirector{
    return {...iso(a.point.u,a.point.v),person:a.person,seated:a.pose==='sit'&&a.goal.startsWith('bench-'),
     approaching:a.goal.startsWith('bench-')&&!a.blocked,seat:{x:this.bench.x+(box?labib?-9:9:labib?-14:7),y:this.bench.y+(box?3:labib?-5:5)}};
   };
+  if(this.precise&&actor.seat)return iso(actor.point.u,actor.point.v);
   const first=partner(actor);
   return {x:first.x+benchScoot(first,partner(other)),y:first.y};
  }
@@ -371,7 +479,7 @@ export class CharacterDirector{
   const previousDecorations=this.decorations;
   const layoutChanged=previousDecorations!==state.decorations&&(!previousDecorations||
    previousDecorations.length!==state.decorations.length||state.decorations.some(next=>
-    !previousDecorations.some(old=>old.slot===next.slot&&old.catalog_id===next.catalog_id&&old.inventory_id===next.inventory_id)));
+    !previousDecorations.some(old=>old.slot===next.slot&&old.placement_u===next.placement_u&&old.placement_v===next.placement_v&&old.catalog_id===next.catalog_id&&old.inventory_id===next.inventory_id&&old.facing===next.facing)));
   this.decorations=state.decorations;
   let bedsChanged=false;
   if(this.seeds!==state.seeds||now>=this.nextOuterExpiry){
@@ -384,14 +492,15 @@ export class CharacterDirector{
    }
    bedsChanged=mask!==this.outerMask;this.outerMask=mask;
   }
-  if(layoutChanged||bedsChanged||this.storm!==state.angryMode){
+  if(layoutChanged||bedsChanged||this.storm!==state.angryMode||this.precise&&this.gifts!==state.gifts){
+   this.gifts=state.gifts;
    if(this.moments.active)this.moments.cancel(now);
    this.cat.cancel();
    this.kitten.cancel();
-   this.catHouse.reset(state.decorations.flatMap(d=>d.catalog_id==='cat-house'&&decorSlots[d.slot]?[decorSlots[d.slot]]:[]));
-   this.restSites=state.decorations.flatMap(d=>decorSlots[d.slot]?[decorSlots[d.slot]]:[]);
+   this.catHouse.reset(state.decorations.flatMap(d=>{const p=decorationPoint(d);return d.catalog_id==='cat-house'&&p?[p]:[];}));
+   this.restSites=state.decorations.flatMap(d=>{const p=decorationPoint(d);return p?[p]:[];});
    const stormChanged=this.storm!==state.angryMode;
-   this.storm=state.angryMode;this.map=new WalkingMap(state.decorations,false,this.outerMask);
+   this.storm=state.angryMode;this.map=new WalkingMap(state.decorations,false,this.outerMask,this.precise?{state,now}:undefined);
    if(!this.map.canWalk(this.kitten.point)){
     const exit=this.map.path(this.kitten.point,{u:5.5,v:6.5})?.find(p=>this.map.canWalk(p));
     if(exit)this.kitten.point=exit;
@@ -400,11 +509,22 @@ export class CharacterDirector{
     const exit=this.map.path(this.cat.point,{u:5.5,v:7.5})?.find(p=>this.map.canWalk(p));
     if(exit)this.cat.point=exit;
    }
-   const placed=[...state.decorations].filter(d=>d.catalog_id==='bench'&&decorSlots[d.slot]).sort((a,b)=>a.inventory_id.localeCompare(b.inventory_id))[0];
-   this.bench=placed?{name:'bench',...decorSlots[placed.slot]}:scenery.find(s=>s.name==='bench')!;
+   const placed=[...state.decorations].filter(d=>d.catalog_id==='bench'&&(d.facing??0)===0&&decorationPoint(d)).sort((a,b)=>a.inventory_id.localeCompare(b.inventory_id))[0];
+   this.bench=placed?{name:'bench',...decorationPoint(placed)!}:scenery.find(s=>s.name==='bench')!;
+   if(this.precise){
+    const sites=benchSites(state.decorations);
+    this.benchSite=sites.find(site=>this.actors.every(a=>this.map.canWalk(benchLane(site,a.person))&&
+     this.map.canTravel(benchLane(site,a.person,12),benchLane(site,a.person))));
+    if(this.benchSite)this.bench={name:'bench',...this.benchSite};
+    // Layout edits may happen while someone stands in the new footprint.
+    for(const a of this.actors)if(!this.map.canWalk(a.point)){
+     const safe=this.map.path(a.point,a.point)?.[0];
+     if(safe)a.point=safe;
+    }
+   }
    if(stormChanged){this.pause();this.rainSmokeAt=0;}
    else this.resetTrail();
-   for(const a of this.actors){a.goal='';a.route=[];if(this.storm){a.queue=[];a.job=null;a.holdUntil=0;}}
+   for(const a of this.actors){a.goal='';a.route=[];a.seat=undefined;a.standUntil=undefined;if(this.storm){a.queue=[];a.job=null;a.holdUntil=0;}}
   }
   if(this.seeds!==state.seeds){
    const old=this.previousSeeds;this.seeds=state.seeds;this.previousSeeds=new Map(state.seeds.map(s=>[s.id,s]));
@@ -429,7 +549,7 @@ export class CharacterDirector{
   const cycle=Math.floor((now-state.epoch)/cycleMs),phase=((now-state.epoch)%cycleMs+cycleMs)%cycleMs/1000;
   // Alternate special visits with the original routine, and rotate through the available venues.
   const visiting=phase>=76&&cycle>0&&cycle%2!==0&&!this.storm;
-  const venues=visiting?state.decorations.filter(d=>socialKinds.has(d.catalog_id)&&decorSlots[d.slot]).sort((a,b)=>a.slot-b.slot):[];
+  const venues=visiting?state.decorations.filter(d=>socialKinds.has(d.catalog_id)&&decorationPoint(d)).sort((a,b)=>a.slot-b.slot):[];
   const venue=visiting?venues[Math.floor(cycle/2)%(venues.length+1)]:undefined;
   const social=visiting||phase>=80;
   const a=this.labib,b=this.mehezad;
@@ -447,12 +567,15 @@ export class CharacterDirector{
    if(state.boombox){
     this.boxStage='bench';actor.point=inverse(p.x,p.y);actor.direction='sw';actor.goal='bench-boombox';actor.route=[];actor.blocked=false;
    }
-   return {person:actor.person,...p,depth:byPond?p.y:this.bench.y+1+index*.1,pose:'sit',
-    direction:byPond?directionTo(inverse(p.x,p.y),{u:-1.7,v:11.15}):'sw',frame:0,hearts:false,boombox:!!state.boombox&&actor===a};
+   const bench=byPond?undefined:this.benchSite;
+   const seated=bench?iso(benchLane(bench,actor.person).u,benchLane(bench,actor.person).v):p;
+   return {person:actor.person,...seated,bench,depth:byPond?p.y:this.bench.y+1+index*.1,pose:'sit',
+    direction:byPond?directionTo(inverse(p.x,p.y),{u:-1.7,v:11.15}):bench?benchDirection(bench):'sw',frame:0,hearts:false,boombox:!!state.boombox&&actor===a};
   });
   if(state.boombox){
    const bench=inverse(this.bench.x,this.bench.y);
-   const seat=(actor:Actor,offset:number)=>this.walk(actor,{target:{u:bench.u+offset,v:bench.v+1.5},seat:inverse(this.bench.x+offset*18,this.bench.y+3),goal:'bench-boombox',rest:'sit'},seconds,now);
+   const seat=(actor:Actor,offset:number)=>this.walk(actor,this.benchSite?
+    {target:benchLane(this.benchSite,actor.person,10),seat:benchLane(this.benchSite,actor.person),bench:this.benchSite,goal:'bench-boombox',rest:'sit'}:{target:{u:bench.u+offset,v:bench.v+1.5},seat:inverse(this.bench.x+offset*18,this.bench.y+3),goal:'bench-boombox',rest:'sit'},seconds,now);
    seat(b,.5);
    if(this.boxStage==='house'){
     this.walk(a,{target:{u:15,v:4},goal:'boombox-house'},seconds,now);
@@ -460,7 +583,7 @@ export class CharacterDirector{
    }else seat(a,-.5);
    return visible.map((actor,index)=>{
     const p=this.benchPosition(actor,actor===a?b:a,true);
-    return {person:actor.person,...p,depth:actor.pose==='sit'?this.bench.y+1+index*.1:p.y,pose:actor.pose,direction:actor.direction,frame:actor.pose==='walk'?Math.floor(now/150)%4:0,hearts:false,boombox:actor===a&&this.boxStage==='bench'};
+    return {person:actor.person,...p,bench:actor.seat,standing:actor.standUntil===undefined?undefined:Math.max(0,(actor.standUntil-now)/570),depth:actor.pose==='sit'?this.bench.y+1+index*.1:p.y,pose:actor.pose,direction:actor.direction,frame:actor.pose==='walk'?Math.floor(now/150)%4:0,hearts:false,boombox:actor===a&&this.boxStage==='bench'};
    });
   }
   this.boxStage='house';
@@ -487,7 +610,7 @@ export class CharacterDirector{
   const wasActive=this.moments.active;
   if(busy&&wasActive)this.moments.cancel(now);
   const shared=busy?null:this.moments.step(now,seconds,!clockState(now,state.epoch).day&&!state.rainbowMode,
-   phase>=16&&!social&&!this.cat.reserved,[a,b],this.map,this.bench);
+   phase>=16&&!social&&!this.cat.reserved,[a,b],this.map,this.bench,this.benchSite);
   if(wasActive!==this.moments.active){
    for(const actor of this.actors){actor.route=[];actor.goal='';}
    this.resetTrail();
@@ -512,25 +635,29 @@ export class CharacterDirector{
   if(shared)return this.actors.map((actor,i)=>{
    const p=iso(actor.point.u,actor.point.v);
    return {person:actor.person,pose:actor.pose,direction:actor.direction,frame:Math.floor(now/150)%4,
-    ...p,depth:shared.bench?this.bench.y+1+i*.1:p.y,hearts:state.rainbowMode,moment:shared.moment};
+    ...p,bench:shared.bench?this.benchSite:undefined,depth:shared.bench?this.bench.y+1+i*.1:p.y,hearts:state.rainbowMode,moment:shared.moment};
   });
   const paired=(character:Actor):Activity=>{
    const labib=character===a,offset=labib?-.5:.5;
    if(visiting){
-    const kind=venue?.catalog_id,bay=venue?decorSlots[venue.slot]:null;
+    const kind=venue?.catalog_id,bay=venue?decorationPoint(venue):null;
     const seat=bay&&(kind==='garden-swing'||kind==='picnic-spot')?inverse(bay.x+offset*18,bay.y+(kind==='garden-swing'?4:5)):undefined;
     const target=bay?(seat?inverse(bay.x+offset*24,bay.y+24):
      {u:bay.u+offset,v:bay.v+decorationRadius(kind!)+.5}):{u:-2+offset,v:15.8};
     return {target,seat,goal:`visit-${cycle}-${venue?.slot??'main-pond'}`,rest:seat?'sit':'idle'};
    }
+   if(this.benchSite)return {target:benchLane(this.benchSite,character.person,12),seat:benchLane(this.benchSite,character.person),
+    bench:this.benchSite,goal:`bench-${cycle}`,rest:'sit'};
    const bench=inverse(this.bench.x,this.bench.y);
+   if(this.precise)return {target:{u:bench.u+1,v:bench.v+offset},goal:`near-bench-${cycle}`};
    return {target:{u:bench.u+offset,v:bench.v+1.5},
     seat:inverse(this.bench.x+(labib?-14:7),this.bench.y+(labib?-5:5)),goal:`bench-${cycle}`,rest:'sit'};
   };
   const jobActivity=(job:Job):Activity|null=>{
    const spot=spotById.get(job.spot);
    if(!spot)return null;
-   const bay='pondSlot' in spot&&spot.pondSlot!==null?decorSlots[spot.pondSlot]:null;
+   const pond='pondSlot' in spot&&spot.pondSlot!==null?state.decorations.find(d=>d.slot===spot.pondSlot):null;
+   const bay=pond?decorationPoint(pond):null;
    const target=bay?{u:bay.u,v:bay.v+1.5}:{u:spot.u,v:spot.v+('pondSlot' in spot?(spot.v<11.2?-1.8:1.8):1)};
    return {target,goal:job.key,rest:job.kind};
   };
@@ -584,7 +711,8 @@ export class CharacterDirector{
    const frame=character.pose==='smoke'?Math.floor(now/700)%4:character.pose==='walk'?Math.floor(now/150)%4:
     character.pose==='plant'||character.pose==='water'?Math.floor(now/280)%4:0;
    return {person:character.person,pose:character.pose,direction:character.direction,frame,...p,
-    depth:bench?this.bench.y+1+index*.1:p.y,hearts:state.rainbowMode&&!this.storm,
+    bench:bench?character.seat:undefined,standing:character.standUntil===undefined?undefined:Math.max(0,(character.standUntil-now)/570),depth:bench?this.bench.y+1+index*.1:p.y,hearts:state.rainbowMode&&!this.storm,
+    smokeContact:scene?.kind==='caught'&&scene.arrived!==null&&this.precise?{elapsed:now-scene.arrived,flip:!!scene.flip}:undefined,
     ...this.gesture(character.person,now),idleHeart:idleHeart&&index===0};
   });
  }

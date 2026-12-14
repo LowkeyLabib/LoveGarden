@@ -1,8 +1,7 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {equipFashion,loadFashion,purchaseFashion} from '../lib/api';
 import type {FashionCatalogItem,FashionCharacter,FashionEquipResult,FashionState,FashionVariant,PublicFashionState,Role} from '../lib/types';
-import {CharacterSprite} from '../garden/CharacterSprite';
-import type {CharacterPose} from '../garden/characters';
+import {OutfitFigure} from './OutfitFigure';
 import {Icon} from './Art';
 
 type Props={revision:number;mode:'shop'|'wardrobe';role:Role;balance:number;fashion:PublicFashionState;online:boolean;onChanged:(equipped?:FashionEquipResult)=>Promise<void>;onNotify:(message:string)=>void;onOpenWardrobe?:()=>void};
@@ -11,24 +10,20 @@ const empty:FashionState={catalog:[],variants:[],ownership:[],equipped:[]};
 const defaultFor:Record<FashionCharacter,string>={LABIB:'default-labib',MEHEZAD:'default-mehezad'};
 const ownerFor=(role:Role):FashionCharacter|null=>role==='GARDENER'?'LABIB':role==='CARETAKER'?'MEHEZAD':null;
 const errorText=(error:unknown)=>error instanceof Error?error.message:'Something went wrong. Please try again.';
-const pose=(person:'labib'|'mehezad',x:number,frame:number):CharacterPose=>({person,pose:'idle',direction:'se',frame,x,y:58,depth:0,hearts:false});
 
 function Preview({item,variants,frame=0,wearer}:{item:FashionCatalogItem;variants:FashionVariant[];frame?:number;wearer?:FashionCharacter}){
  const sprites=new Map(variants.filter(v=>v.catalog_id===item.id).map(v=>[v.character,v.sprite_ref]));
  const showBoth=item.ownership_target==='BOTH'&&!wearer;
  const single=wearer??'MEHEZAD';
- const sprite=sprites.get(single);
- return <svg className={`fashion-characters ${showBoth?'couple':''}`} viewBox={showBoth?'0 0 126 72':'0 0 76 72'} role="img" aria-label={`${item.name} outfit preview`}>
-  {showBoth
-   ?<><CharacterSprite character={pose('labib',43,frame)} layers={sprites.get('LABIB')?[sprites.get('LABIB')!]:[]}/><CharacterSprite character={pose('mehezad',82,frame)} layers={sprites.get('MEHEZAD')?[sprites.get('MEHEZAD')!]:[]}/></>
-   :<CharacterSprite character={pose(single==='LABIB'?'labib':'mehezad',38,frame)} layers={sprite?[sprite]:[]}/>
-  }
- </svg>;
+ const figures=showBoth
+  ?[{person:'labib' as const,sprite:sprites.get('LABIB')},{person:'mehezad' as const,sprite:sprites.get('MEHEZAD')}]
+  :[{person:single==='LABIB'?'labib' as const:'mehezad' as const,sprite:sprites.get(single)}];
+ return <OutfitFigure figures={figures} frame={frame} label={`${item.name} outfit preview`}/>;
 }
 
 function WardrobePreview({character,item,variants,frame}:{character:FashionCharacter;item:FashionCatalogItem;variants:FashionVariant[];frame:number}){
  const sprite=variants.find(v=>v.catalog_id===item.id&&v.character===character)?.sprite_ref;
- return <svg className="fashion-characters wardrobe-character" viewBox="0 0 76 72" role="img" aria-label={`${character==='LABIB'?'Labib':'Mehezad'} wearing ${item.name}`}><CharacterSprite character={pose(character==='LABIB'?'labib':'mehezad',38,frame)} layers={sprite?[sprite]:[]}/></svg>;
+ return <OutfitFigure className="wardrobe-character" figures={[{person:character==='LABIB'?'labib':'mehezad',sprite}]} frame={frame} label={`${character==='LABIB'?'Labib':'Mehezad'} wearing ${item.name}`}/>;
 }
 
 export default function FashionBoutique({revision,mode,role,balance,fashion,online,onChanged,onNotify,onOpenWardrobe}:Props){
@@ -47,7 +42,7 @@ export default function FashionBoutique({revision,mode,role,balance,fashion,onli
  useEffect(()=>setLiveBalance(balance),[balance]);
  useEffect(()=>{
   if(window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
-  const timer=window.setInterval(()=>setFrame(value=>(value+1)%4),320);
+  const timer=window.setInterval(()=>setFrame(value=>(value+1)%3),420);
   return()=>window.clearInterval(timer);
  },[]);
  // Prefer the shared public state so Realtime wardrobe changes made on another client
