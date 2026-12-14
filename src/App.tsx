@@ -121,9 +121,18 @@ export default function App(){
    if(status!=='SUBSCRIBED')reconnected=true;
   });
   const install=(e:Event)=>{e.preventDefault();setInstallPrompt(e as InstallPrompt);};window.addEventListener('beforeinstallprompt',install);
-  updateServiceWorker.current=registerSW({onNeedRefresh(){setUpdateReady(true);}});
   return()=>{mounted.current=false;generation.current++;clearInterval(timer);clearTimeout(debounce);clearTimeout(authTimer);auth?.data.subscription.unsubscribe();if(channel)void supabase?.removeChannel(channel);document.removeEventListener('visibilitychange',returnToGarden);window.removeEventListener('online',connection);window.removeEventListener('offline',connection);window.removeEventListener('beforeinstallprompt',install);};
  },[refresh]);
+ useEffect(()=>{
+  // A home-screen app is resumed rather than reloaded, so the browser rarely looks for a new
+  // version by itself: look each time the app comes back into view, and every half hour.
+  let stopped=false,registration:ServiceWorkerRegistration|undefined;
+  const check=()=>{if(registration&&document.visibilityState==='visible'&&navigator.onLine)void registration.update().catch(()=>undefined);};
+  updateServiceWorker.current=registerSW({onNeedRefresh(){if(!stopped)setUpdateReady(true);},onRegisteredSW(_url,r){if(!stopped)registration=r;}});
+  document.addEventListener('visibilitychange',check);
+  const timer=window.setInterval(check,30*60_000);
+  return()=>{stopped=true;document.removeEventListener('visibilitychange',check);clearInterval(timer);};
+ },[]);
  useEffect(()=>{if(toast){const timer=setTimeout(()=>setToast(''),5000);return()=>clearTimeout(timer);}},[toast]);
  function chime(){audio.chime();}
  async function act(fn:()=>Promise<unknown>,success:string,parts?:GardenPart[]){if(busy)return;setBusy(true);try{await fn();setToast(success);chime();await refresh(parts);}catch(e){setToast(errorMessage(e));}finally{setBusy(false);}}
