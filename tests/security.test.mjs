@@ -506,3 +506,27 @@ test('shared boombox exposes scenery but keeps the current track and timeline pr
   assert.equal((await one('select expires_at from public.boombox_scene')).expires_at,null);
  }finally{await db.close();}
 });
+
+test('wishes on the shooting star are kept for the two of them only',async()=>{
+ const db=await fixtureDatabase();
+ try{
+  const wishes=async()=>(await db.query('select wished_by,wish from public.wishes order by made_at,wish')).rows;
+  await fixtureRole(db,gardener);
+  await db.query('select public.make_wish($1)',['  To grow old in this garden with you  ']);
+  await fixtureRole(db,caretaker);
+  await db.query('select public.make_wish($1)',['More slow mornings ♥']);
+  assert.deepEqual(await wishes(),[
+   {wished_by:'GARDENER',wish:'To grow old in this garden with you'},
+   {wished_by:'CARETAKER',wish:'More slow mornings ♥'}
+  ]);
+  await assert.rejects(()=>db.query('select public.make_wish($1)',['   ']),/between 1 and 200/);
+  await assert.rejects(()=>db.query('select public.make_wish($1)',['x'.repeat(201)]),/between 1 and 200/);
+  await assert.rejects(()=>db.query("insert into public.wishes(wished_by,wish) values('CARETAKER','sneaky')"),/permission denied/);
+  await fixtureRole(db,stranger);
+  assert.deepEqual(await wishes(),[]);
+  await assert.rejects(()=>db.query('select public.make_wish($1)',['let me in']),/Only Labib and Mehezad/);
+  await fixtureRole(db,null,'anon');
+  await assert.rejects(()=>wishes(),/permission denied/);
+  await assert.rejects(()=>db.query('select public.make_wish($1)',['hello']),/permission denied/);
+ }finally{await db.close();}
+});

@@ -31,3 +31,5 @@ export const previewFashion:GardenState['fashion']|undefined=worn.length?{
  variants:worn.map(id=>({catalog_id:id,character:id.split('/')[1].toUpperCase(),slot:'outfit',sprite_ref:id})),
  equipped:worn.map(id=>({catalog_id:id,character:id.split('/')[1].toUpperCase(),slot:'outfit'})),
 } as unknown as GardenState['fashion']:undefined;
+/** Review links can call the shooting star at once and make a wish on it, without keeping the wish: wish=1. */
+export const previewWish=readOnly&&params.get('wish')==='1';

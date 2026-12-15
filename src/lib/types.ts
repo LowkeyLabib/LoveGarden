@@ -1,6 +1,8 @@
 export type Role = 'GARDENER' | 'CARETAKER' | 'GUEST';
 export type Seed = { id:string; spot:number; flower_type:string; planted_at:string; watered_at:string|null; opened_at:string|null; removed_at?:string|null };
 export type Gift = {id:string; kind:string; location:number; created_at:string; claimed_at:string|null};
+/** A wish made on the shooting star, kept in the memory book for both of them. */
+export type Wish = {id:string; wished_by:'GARDENER'|'CARETAKER'; wish:string; made_at:string};
 export type Content = {message:string; spotify_url:string|null; photo_path:string|null; caption:string; photoUrl?:string};
 export type StoreCategory = 'DECORATION'|'FASHION';
 export type Catalog = {id:string; name:string; description:string; price:number; category:StoreCategory; placement_size?:number};
@@ -20,4 +22,4 @@ export type PublicFashionState = Pick<FashionState,'variants'|'equipped'>;
 export type FashionPurchaseResult = {ownership_id:string; catalog_id:string; purchased:boolean; balance:number};
 export type FashionEquipResult = {character:FashionCharacter; slot:FashionSlot; catalog_id:string; sprite_ref:string};
 export type BoomboxScene = {dedication_id:string|null;playing:boolean;expires_at:string|null};
-export type GardenState = {musicPlaying?:boolean;boombox?:boolean;sharedBoombox?:boolean;boomboxScene?:BoomboxScene;seeds:Seed[]; gifts:Gift[]; decorations:Decoration[]; catalog:Catalog[]; inventory:Inventory[]; transactions:Transaction[]; fashion:PublicFashionState; balance:number; role:Role; epoch:number; serverTime:number; angryMode:boolean; rainbowMode:boolean; noDataMode:boolean};
+export type GardenState = {wishes?:Wish[];musicPlaying?:boolean;boombox?:boolean;sharedBoombox?:boolean;boomboxScene?:BoomboxScene;seeds:Seed[]; gifts:Gift[]; decorations:Decoration[]; catalog:Catalog[]; inventory:Inventory[]; transactions:Transaction[]; fashion:PublicFashionState; balance:number; role:Role; epoch:number; serverTime:number; angryMode:boolean; rainbowMode:boolean; noDataMode:boolean};

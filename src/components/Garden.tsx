@@ -19,7 +19,7 @@ import { iso, spots, hidingPlaces, scenery, fencePosts, gardenBounds, availableP
 import {placementBlocker,type PlacementPoint} from '../garden/decorationPlacement';
 export { spots, hidingPlaces, decorSlots } from '../garden/world';
 
-type Props={onCancelPlacement?:()=>void;chime:()=>void;homeView?:Camera;state:GardenState;now:number;onSpot:(n:number)=>void;onSeed:(s:Seed)=>void;onGift:(g:Gift)=>void;onPlace:(point:PlacementPoint,facing:number)=>void;placingBusy?:boolean;onMove:(id:string)=>void;placing:string|null};
+type Props={onWish?:(wish:string)=>Promise<unknown>;onCancelPlacement?:()=>void;chime:()=>void;homeView?:Camera;state:GardenState;now:number;onSpot:(n:number)=>void;onSeed:(s:Seed)=>void;onGift:(g:Gift)=>void;onPlace:(point:PlacementPoint,facing:number)=>void;placingBusy?:boolean;onMove:(id:string)=>void;placing:string|null};
 type Effect={id:string;x:number;y:number;kind:'water'|'bloom'|'gift'};
 const diamond='0,-15 29,0 0,15 -29,0';
 const cameraHintKey='lovegarden.camera-hint-dismissed';
@@ -34,7 +34,7 @@ function positionTouch(target:SVGGElement|null,point:TouchPoint|undefined,zoom=1
  hit.setAttribute('x',String(-radius));hit.setAttribute('y',String(-radius));
  hit.setAttribute('width',String(radius*2));hit.setAttribute('height',String(radius*2));
 }
-export default function Garden({chime,homeView,state,now,onSpot,onSeed,onGift,onPlace,onMove,onCancelPlacement,placing,placingBusy}:Props){
+export default function Garden({onWish,chime,homeView,state,now,onSpot,onSeed,onGift,onPlace,onMove,onCancelPlacement,placing,placingBusy}:Props){
  // If the engine fails to load, try once more; after that the garden area stays empty.
  const [engineFailures,setEngineFailures]=useState(0);
  const onEngineError=useCallback(()=>setEngineFailures(n=>n+1),[]);
@@ -195,7 +195,7 @@ export default function Garden({chime,homeView,state,now,onSpot,onSeed,onGift,on
   <g pointerEvents="none">{effects.map((effect,i)=><g key={`${effect.id}-${i}`} transform={`translate(${effect.x} ${effect.y-20})`}><g className="world-feedback">{[-12,-5,2,9,16].map((x,n)=><rect key={x} x={x} y={-n%3*5} width="3" height={effect.kind==='water'?6:3} fill={effect.kind==='water'?'#b9f2f2':'#ffe6a0'}/>)}<text textAnchor="middle" y="-18">{effect.kind==='water'?'Watered':effect.kind==='bloom'?'In bloom!':'Discovered!'}</text></g></g>)}</g>
  </>
  </svg>
- {awake&&!cycle.day&&!state.angryMode&&!state.rainbowMode&&!state.noDataMode&&<WishStar key={state.role} bridge={bridge} player={state.role==="GARDENER"||state.role==="CARETAKER"} chime={chime}/>}
+ {awake&&(previewLight?previewLight==='night':!cycle.day)&&!state.angryMode&&!state.rainbowMode&&!state.noDataMode&&<WishStar key={state.role} bridge={bridge} player={state.role==="GARDENER"||state.role==="CARETAKER"} chime={chime} onWish={onWish}/>}
  <div className="hud hud-zoom"><button aria-label="Zoom out" title="Zoom out" onClick={()=>camera.current?.zoom(1/1.2)}><Icon name="minus" size={17}/></button><button aria-label="Reset view" title="Reset view" onClick={()=>camera.current?.reset()}><Icon name="reset" size={16}/></button><button aria-label="Zoom in" title="Zoom in" onClick={()=>camera.current?.zoom(1.2)}><Icon name="plus" size={17}/></button></div>
  {castReview&&<CastReviewControls actor={castReview} bridge={bridge}/>}
  {showCameraHint&&!castReview&&!state.angryMode&&!placing&&<div className="hud hud-hint"><span>Drag to explore • Scroll to zoom</span><span>Drag to explore • Pinch to zoom</span></div>}

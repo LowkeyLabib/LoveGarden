@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
-import type { GardenState, Content, Catalog, FashionCatalogItem, FashionVariant, FashionOwnership, EquippedFashion, FashionState, FashionPurchaseResult, FashionEquipResult, BoomboxScene } from './types';
+import type { GardenState, Wish, Content, Catalog, FashionCatalogItem, FashionVariant, FashionOwnership, EquippedFashion, FashionState, FashionPurchaseResult, FashionEquipResult, BoomboxScene } from './types';
 import { EPOCH } from './clock.mjs';
 import {readOnly} from '../migration/preview';
 import {previewFetch} from '../migration/readOnly';
@@ -30,7 +30,7 @@ async function optionalRows(table:string){
   throw error;
  }
 }
-export type GardenPart='seeds'|'gifts'|'decorations'|'wardrobe'|'clock'|'inventory'|'wallet'|'transactions'|'fashion'|'boombox';
+export type GardenPart='wishes'|'seeds'|'gifts'|'decorations'|'wardrobe'|'clock'|'inventory'|'wallet'|'transactions'|'fashion'|'boombox';
 export type ReadScope={history:boolean;ledger:boolean;role:GardenState['role']};
 async function clockFields(){
  const {data,error}=await supabase!.rpc('garden_clock');
@@ -47,6 +47,7 @@ export async function loadChanges(parts:GardenPart[],scope:ReadScope){
    case 'clock':Object.assign(updates,await clockFields());break;
    case 'wardrobe':equipped=await optionalRows('character_wardrobe') as GardenState['fashion']['equipped'];break;
    case 'seeds':updates.seeds=await rows(scope.history?'seeds':'garden_flowers') as GardenState['seeds'];break;
+   case 'wishes':updates.wishes=scope.history&&scope.role!=='GUEST'?await optionalRows('wishes') as Wish[]:[];break;
    case 'gifts':updates.gifts=await rows(scope.history?'gifts':'garden_gifts') as GardenState['gifts'];break;
    case 'decorations':updates.decorations=await rows('decorations') as GardenState['decorations'];break;
    case 'inventory':updates.inventory=scope.role==='CARETAKER'?await rows('inventory') as GardenState['inventory']:[];break;
@@ -71,13 +72,14 @@ export async function loadGarden(scope:ReadScope):Promise<GardenState>{
  if(profile.error && profile.error.code!=='42501') throw profile.error;
  const role=profile.data?.role ?? 'GUEST';
  let inventory:unknown[]=[],transactions:unknown[]=[],balance=0;
+ const wishes=scope.history&&role!=='GUEST'?await optionalRows('wishes') as Wish[]:[];
  if(role==='CARETAKER'){
   const [i,t,w]=await Promise.all([rows('inventory'),scope.ledger?rows('point_transactions'):[],supabase.from('wallets').select('balance').maybeSingle()]);
   if(w.error) throw w.error;
   inventory=i;transactions=t;balance=w.data?.balance??0;
  }
  const decorationsCatalog=(store as Catalog[]).filter(item=>item.category!=='FASHION');
- return {seeds,gifts,decorations,catalog:decorationsCatalog,inventory,transactions,fashion:{variants:variants as FashionVariant[],equipped:equipped as EquippedFashion[]},balance,role,boomboxScene:boombox[0],angryMode:clock.data.angry_mode===true,rainbowMode:clock.data.rainbow_mode===true,noDataMode:clock.data.no_data_mode===true,epoch:Date.parse(clock.data.epoch),serverTime:Date.parse(clock.data.server_time)} as GardenState;
+ return {wishes,seeds,gifts,decorations,catalog:decorationsCatalog,inventory,transactions,fashion:{variants:variants as FashionVariant[],equipped:equipped as EquippedFashion[]},balance,role,boomboxScene:boombox[0],angryMode:clock.data.angry_mode===true,rainbowMode:clock.data.rainbow_mode===true,noDataMode:clock.data.no_data_mode===true,epoch:Date.parse(clock.data.epoch),serverTime:Date.parse(clock.data.server_time)} as GardenState;
 }
 export async function rpc(name:string,args:Record<string,unknown>){
  if(!navigator.onLine) throw new Error('Reconnect to the internet to tend the garden.');
@@ -127,6 +129,10 @@ export async function uploadPhoto(file:File){
 export async function openMemory(id:string,kind:'flower'|'gift'):Promise<Content & {awarded:number;opened_at?:string|null}>{
  const content=await rpc('open_memory',{p_id:id,p_kind:kind});
  return content;
+}
+/** Keep a wish made on the shooting star in the memory book. */
+export async function makeWish(wish:string){
+ return await rpc('make_wish',{p_wish:wish.trim()}) as string;
 }
 export async function signedPhoto(path:string){
  const {data,error}=await supabase!.storage.from('memories').createSignedUrl(path,60);
