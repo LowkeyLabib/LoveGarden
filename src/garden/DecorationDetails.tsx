@@ -24,13 +24,6 @@ export const PondLife=memo(function PondLife({main=false}:{main?:boolean}){
 });
 
 export const SceneryLife=memo(function SceneryLife({kind,x,y}:{kind:string;x:number;y:number}){
- if(kind==='birdhouse'||kind==='garden-birdhouse')return <g transform={`translate(${x+3} ${y-(kind==='birdhouse'?28:22)})`} pointerEvents="none" aria-hidden="true">
-  <g className="visiting-bird" shapeRendering="crispEdges">
-   <path d="m-6 1 4-3h4l2-2h3v3l-2 1-2 3h-5l-3-1z" fill="#4f655d"/>
-   <path d="M-1 0h4v2h-4z" fill="#a5aa7d"/><path d="M7-2h2v1H7z" fill="#c89965"/>
-   <path d="M6-3h1v1H6z" fill="#252c2d"/>
-  </g>
- </g>;
  if(kind==='cherry'||kind==='cherry-blossom-tree')return <g transform={`translate(${x} ${y-42})`} pointerEvents="none" aria-hidden="true">
   {[-11,10].map((dx,i)=><path key={dx} className="garden-petal" d={`M${dx} 0h3v1h-1v2h-2z`} fill="#f1b9c5" style={{animationDelay:`${-i*6-x%9}s`}}/>)}
  </g>;

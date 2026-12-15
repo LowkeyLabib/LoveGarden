@@ -5,7 +5,7 @@ import {clockState} from '../lib/clock.mjs';
 import type {GardenState} from '../lib/types';
 import {previewLight,previewWeather} from './preview';
 import {sceneryImage} from './scenery';
-import {FountainWater,HavenButterflies} from './gardenMotion';
+import {FountainWater,HavenButterflies,HouseBirds} from './gardenMotion';
 
 type Image=Phaser.GameObjects.Image;
 const lampOffsets:Partial<Record<string,[number,number]>>={
@@ -26,6 +26,7 @@ export class Atmosphere {
  private cottageCut?:Phaser.Display.Masks.GeometryMask;
  private fountains=new Map<Image,FountainWater>();
  private havens=new Map<Image,HavenButterflies>();
+ private birds=new Map<Image,HouseBirds>();
  private veil:Phaser.GameObjects.Rectangle;
  private moon:Image;
  private clouds:Image[];
@@ -97,6 +98,7 @@ export class Atmosphere {
   }
   if(name==='fountain')this.fountains.set(image,new FountainWater(this.scene,image));
   if(name==='butterfly')this.havens.set(image,new HavenButterflies(this.scene,image));
+  if(name==='birdhouse'||name==='garden-birdhouse')this.birds.set(image,new HouseBirds(this.scene,image,name));
   const lights=name==='lantern'?[
    sceneryImage(this.scene,'lamp-pool',x,y,2400,scale),
    sceneryImage(this.scene,'lamp-halo',x,y-34*scale,2420,scale),
@@ -133,6 +135,8 @@ export class Atmosphere {
   this.fountains.delete(image);
   this.havens.get(image)?.destroy();
   this.havens.delete(image);
+  this.birds.get(image)?.destroy();
+  this.birds.delete(image);
  }
 
  sync(state:GardenState,now:number,reviewNight=false){
@@ -215,9 +219,10 @@ export class Atmosphere {
   this.sparkles.forEach((w,i)=>w.setAlpha(this.mood?0:(1-this.night)*(.55+wind*.24)*
    (reduced?.45:Math.max(0,Math.sin(t*(1.35+wind*.7)+i*2.9)))));
   for(const water of this.fountains.values())water.update(t,this.night);
-  // Butterflies are out by day and rest at night and in the rain.
+  // Butterflies and birds are out by day and rest at night and in the rain.
   const awake=this.rain?0:Math.max(0,1-this.night*1.6);
   for(const wings of this.havens.values())wings.update(t,awake);
+  for(const bird of this.birds.values())bird.update(t,awake,reduced);
   for(const [source,lights] of this.lights){
    const flicker=1+Math.sin(t*4.1+source.x)*.08*Math.sin(t*2.3+source.y);
    lights.forEach(light=>light.setAlpha(this.night*flicker));

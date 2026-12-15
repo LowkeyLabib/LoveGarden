@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import atlas from '../garden/objects.json';
 import {catHouseArt,catHouseUrl,objectsUrl,rainbowUrl} from '../garden/gardenArt';
+import {songbirdArt} from './gardenMotion';
 import type {TouchTargets,WorldView} from './PhaserGarden';
 import {fencePosts,gardenBounds,iso,scenery,spots} from '../garden/world';
 import {castReview,castReviewStart,environmentReview,previewBoombox,previewDecorations,previewFashion,previewMood} from './preview';
@@ -47,6 +48,7 @@ export class GardenScene extends Phaser.Scene {
   if(!environmentReview&&!castReview)preloadLiveCast(this);
   this.load.image('cat-house',catHouseUrl);
   this.load.image('rainbow',rainbowUrl);
+  this.load.spritesheet('songbird',songbirdArt.url,{frameWidth:songbirdArt.w,frameHeight:songbirdArt.h});
  }
  private sprite(name:FrameName,x:number,y:number,depth:number){
   const f=atlas.frames[name];

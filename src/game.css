@@ -27,9 +27,7 @@ label{font-size:12px;font-weight:600;color:#44553B;margin-top:21px;margin-bottom
 .koi-drift-late{animation-delay:-7s}
 @keyframes koi-drift{0%{translate:-8px 0}45%{translate:1px -3px}100%{translate:9px 2px}}
 @media(prefers-reduced-motion:reduce){.koi-drift{animation:none}}
-.visiting-bird{animation:bird-visit 29s steps(30,end) infinite;opacity:0}
-@keyframes bird-visit{0%,70%{opacity:0;translate:-22px -17px}74%{opacity:1}82%,89%{opacity:1;translate:0 0}97%{opacity:1;translate:22px -15px}100%{opacity:0;translate:22px -15px}}
-@media(prefers-reduced-motion:reduce){.visiting-bird,.garden-petal,.pixel-firefly{animation:none}.visiting-bird{opacity:1}}
+@media(prefers-reduced-motion:reduce){.garden-petal,.pixel-firefly{animation:none}}
 .no-data-screen{position:fixed;inset:0;min-height:100dvh;display:grid;place-items:center;background:#fff;color:#626262;overflow:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}.no-data-message{font:400 16px/1.5 'Trebuchet MS','Segoe UI',system-ui,sans-serif;letter-spacing:0;color:inherit;background:none;border:0;border-radius:0;box-shadow:none;margin:0;padding:12px;min-height:48px;text-align:center;animation:none;transition:none}.no-data-message:disabled{opacity:1}.no-data-message:focus-visible{outline:1px dotted #999;outline-offset:2px}
 
 /* Fashion boutique and shared wardrobe */

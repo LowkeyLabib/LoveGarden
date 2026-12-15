@@ -179,8 +179,8 @@ export default function Garden({chime,homeView,state,now,onSpot,onSeed,onGift,on
   <g opacity={lighting} pointerEvents="none">{state.decorations.map(d=>{const p=decorationPoint(d);return p&&<DecorationLights key={d.inventory_id} kind={d.catalog_id} {...p}/>;})}</g>
   <g opacity={lighting} pointerEvents="none">{state.decorations.filter(d=>d.catalog_id==='glowing-mushrooms').slice(0,5).map(d=>{const p=decorationPoint(d);return p&&<MushroomFireflies key={d.inventory_id} {...p}/>;})}</g>
   <g pointerEvents="none">
-   {scenery.filter(s=>s.name==='cherry'||s.name==='birdhouse').slice(0,6).map((s,i)=><SceneryLife key={i} kind={s.name} {...s}/>)}
-   {state.decorations.filter(d=>['birdhouse','garden-birdhouse','cherry-blossom-tree'].includes(d.catalog_id)).slice(0,6).map(d=>{const p=decorationPoint(d);return p&&<SceneryLife key={d.inventory_id} kind={d.catalog_id} {...p}/>;})}
+   {scenery.filter(s=>s.name==='cherry').slice(0,6).map((s,i)=><SceneryLife key={i} kind={s.name} {...s}/>)}
+   {state.decorations.filter(d=>d.catalog_id==='cherry-blossom-tree').slice(0,6).map(d=>{const p=decorationPoint(d);return p&&<SceneryLife key={d.inventory_id} kind={d.catalog_id} {...p}/>;})}
   </g>
   <g opacity={1-lighting*.75} pointerEvents="none">{[[569,160],[583,179],[555,170],[351,317],[371,320]].map(([x,y],i)=><g key={i} transform={`translate(${x} ${y})`}><path className="garden-petal" d="M0 0h3v1h-1v2H0Z" fill="#f6c6d0" style={{animationDelay:`${-i*3.3}s`}}/></g>)}</g>
   {placingItem&&<rect x={gardenBounds.x-1600} y={gardenBounds.y-1000} width={4800} height={2800} fill="transparent"

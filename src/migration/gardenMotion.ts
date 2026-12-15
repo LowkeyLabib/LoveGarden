@@ -136,3 +136,59 @@ export class HavenButterflies{
   }
  }
 }
+
+/**
+ * A doel (magpie-robin) that comes to each birdhouse now and then: it flies in, perches in
+ * front of the entrance, looks about and flicks its tail, then flies off. Art is baked in 3D like
+ * the rest of the garden (tools/garden-preview/songbird.py, public/art/garden/songbird.png):
+ * frames 0 perched, 1 looking down, 2 tail flicked, 3 wings up, 4 wings down, all facing right.
+ */
+export const songbirdArt={url:'/art/garden/songbird.png',w:20,h:18,anchorX:10,anchorY:14};
+/** Where the bird's feet go, from each birdhouse's anchor, unscaled. */
+const perches:Record<string,[number,number]>={birdhouse:[7,-26],'garden-birdhouse':[8,-21]};
+
+export class HouseBirds{
+ private bird:Image;
+ private seed:number;
+ constructor(scene:Phaser.Scene,private image:Image,private name:string){
+  this.seed=hash(image.x*.13+image.y*.71);
+  this.bird=scene.add.image(image.x,image.y,'songbird',0)
+   .setOrigin(songbirdArt.anchorX/songbirdArt.w,songbirdArt.anchorY/songbirdArt.h)
+   .setDepth(image.depth+.03).setVisible(false);
+ }
+ destroy(){this.bird.destroy();}
+
+ update(t:number,awake:number,reduced:boolean){
+  const bird=this.bird,s=this.image.scaleX;
+  if(awake<.02||!this.image.visible||!this.bird.scene.textures.exists('songbird')){bird.setVisible(false);return;}
+  const [px,py]=perches[this.name]??[0,-26];
+  const perch={x:this.image.x+px*s,y:this.image.y+py*s};
+  const length=24+this.seed*12,visit=Math.floor(t/length),p=reduced?.7:frac(t/length+this.seed);
+  const from=hash(visit+this.seed*91)<.5?-1:1,to=hash(visit*3.7+this.seed*17)<.5?-1:1;
+  bird.setAlpha(awake).setScale(s);
+  if(p<.42){bird.setVisible(false);return;}
+  bird.setVisible(true);
+  const flap=Math.floor(t*12)%2?3:4;
+  if(p<.52){
+   // Flying in along a dipping arc, slowing to land.
+   const k=(p-.42)/.1,e=1-(1-k)*(1-k);
+   bird.setPosition(perch.x+from*70*(1-e),perch.y-40*(1-e)+Math.sin(e*Math.PI)*10)
+    .setFrame(k>.9?0:flap).setFlipX(from>0);
+   return;
+  }
+  if(p<.88){
+   // Perched: now and then it looks down or flicks its tail, and sometimes turns round.
+   const beat=Math.floor(t*1.6),r=hash(beat+this.seed*53);
+   const turned=hash(Math.floor(t*.35)+this.seed*7)<.35;
+   bird.setPosition(perch.x,perch.y).setFrame(reduced?0:r<.18?1:r<.3?2:0).setFlipX(turned?from<0:from>0);
+   return;
+  }
+  if(p<.98){
+   // Off again, climbing away.
+   const k=(p-.88)/.1;
+   bird.setPosition(perch.x+to*80*k,perch.y-6*k-45*k*k).setFrame(flap).setFlipX(to<0);
+   return;
+  }
+  bird.setVisible(false);
+ }
+}
