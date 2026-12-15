@@ -494,7 +494,9 @@ def build(ch, pose, outfit):
         tunic = skirt.get('tunic')
         floor_len = skirt['length'] >= .95
         f, hem_d, floor = skirt_sdf(ch, J, skirt['length'], skirt['flare'], top=skirt.get('waist'),
-                                    hem_floor=floor_len, thickness=shell * .8 if tunic else 0,
+                                    hem_floor=floor_len,
+                                    # a kameez hangs loose over a salwar's baggy legs, never tight against them
+                                    thickness=shell * .8 if tunic else (.65 if bottom == 'salwar' else 0),
                                     start=0.0)
         base = 'top' if tunic else 'skirt'
         skirt_print = printed(base, 'skirt' if not tunic else 'top')

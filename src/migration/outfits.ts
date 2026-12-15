@@ -14,7 +14,7 @@ const props=new Set((index as {props:string[]}).props);
 export const defaultOutfit:Record<Person,string>={labib:'fashion/labib/default-black',mehezad:'fashion/mehezad/default-pink'};
 const root='/art/garden/outfits/';
 /** Bump whenever baked outfit art changes: phones keep outfit art cached by URL. */
-const artVersion=4;
+const artVersion=5;
 const art=(path:string)=>root+path+'?v='+artVersion;
 
 /** The baked outfit a person is wearing; unknown or missing outfits fall back to their default. */
