@@ -120,3 +120,115 @@ input::placeholder,textarea::placeholder{color:#8C9381}
 .wish-memory{display:grid;gap:12px}
 .wish-writing{display:block;width:100%;border-radius:14px;image-rendering:pixelated;background:radial-gradient(1px 1px at 14% 20%,#fff8e0 99%,transparent),radial-gradient(1px 1px at 82% 16%,#ffe7a3 99%,transparent),radial-gradient(1px 1px at 70% 84%,#d7c2ff 99%,transparent),radial-gradient(1px 1px at 24% 78%,#bfe4ff 99%,transparent),radial-gradient(120% 90% at 80% 0%,#4a3a7a 0%,#2a2350 45%,#191636 100%);box-shadow:inset 0 0 0 2px #ffffff14,0 3px 0 #120f2a}
 .wish-memory-text{margin:0;font-family:var(--sb-head);font-style:italic;font-size:17px;line-height:1.5;text-align:center;overflow-wrap:anywhere}
+
+/* ── Storybook layout: the actions card, the tab bar and sheets ─────────────────────────── */
+:root{--sb-nav:72px;--sb-card-edge:2px solid var(--sb-edge);--sb-lift:0 3px 0 var(--sb-ledge)}
+.hud,.hud-icon,.hud-zoom{border:var(--sb-card-edge)}
+.hud-clock{gap:9px;padding:6px 14px 6px 10px;min-height:46px}
+.hud-clock>svg{color:#B0802F;width:20px;height:20px}
+.shell[data-phase=night] .hud-clock>svg{color:#6F6AA8}
+.hud-clock>span{font-size:14px;font-weight:800;line-height:1.15}
+.hud-clock small{font-size:11px;font-weight:700;color:var(--sb-muted)}
+.hud-icon{width:46px;height:46px}
+.hud-icon.tools{color:var(--sb-ink)}
+.hud-zoom{padding:0;border-radius:14px;overflow:hidden}
+.hud-zoom button{width:44px;height:44px;border-radius:0}
+.hud-zoom button+button{border-left:2px solid #E4D9BC}
+
+/* The actions card: who you are, what to do next, and a row of quick actions. */
+.hud-card{left:12px;bottom:12px;width:min(440px,calc(100% - 180px));flex-direction:column;align-items:stretch;gap:12px;padding:14px;border-radius:18px;background:var(--sb-paper)}
+.hud-card-head{display:flex;align-items:center;gap:10px;min-width:0}
+.hud-card .hud-status-art{width:44px;height:44px;border-radius:12px}
+.hud-card .hud-status-text{flex:1;padding:0}
+.hud-card .hud-status-text small{font-size:12px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:var(--sb-moss)}
+.hud-card .hud-status-text strong{font:600 20px/1.2 var(--sb-head);letter-spacing:-.2px;color:var(--sb-ink)}
+.hud-card .hud-primary{min-height:44px;padding:0 16px;gap:6px;border-radius:12px;font-size:15px}
+.hud-card-actions{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}
+.hud-quick{min-height:44px;display:flex;align-items:center;justify-content:center;gap:6px;padding:0 6px;border:2px solid #E0D4B4;border-radius:12px;background:var(--sb-paper-hi);color:var(--sb-ink);font-size:13px;font-weight:700;white-space:nowrap}
+.hud-quick span{overflow:hidden;text-overflow:ellipsis}
+.hud-quick:hover:not(:disabled){background:#F3ECD9;border-color:var(--sb-edge)}
+.hud-quick:active:not(:disabled){transform:translateY(1px)}
+.hud-quick:disabled{opacity:.55}
+.hud-quick svg{color:var(--sb-moss)}
+.quick-water svg{color:#4F7FA0}.quick-gift svg{color:var(--sb-heart)}.quick-leaf svg{color:#B0802F}.quick-music svg{color:#7A5FA0}.quick-rainbow svg{color:#B0802F}
+.hud-hint{bottom:auto;top:12px;font-size:13px;color:var(--sb-ink)}
+
+/* Wide screens: a header bar, a rail of tabs on the left, the garden framed beside it. */
+.mast{border-bottom:2px solid var(--sb-edge);box-shadow:0 2px 0 #E4D9BC}
+.rail{gap:6px;padding:12px 10px}
+.rail button{min-height:64px;font-size:12px;border:0}
+
+/* Store: a points strip, category tabs and product cards on paper. */
+.store-intro{border-radius:14px;padding:12px 16px;font-size:14px;font-weight:700}
+.store-intro small{font-size:12px;font-weight:700;color:var(--sb-muted)}
+.store-categories,.fashion-tabs{padding:4px;gap:4px}
+.store-categories button,.fashion-tabs button{border-radius:12px;font-weight:700;color:var(--sb-muted)}
+.store-categories .selected,.fashion-tabs .selected,.store-categories [aria-selected=true],.fashion-tabs [aria-selected=true]{background:var(--sb-paper-hi);color:var(--sb-ink);box-shadow:0 2px 0 var(--sb-ledge);font-weight:800}
+.store-card{border-width:2px;padding:12px}
+.product-art{border-radius:12px;background:#E6EBD3}
+.store-card h3{font-size:18px;font-weight:600;color:var(--sb-ink)}
+.store-card p{font-size:13px;font-weight:600;line-height:1.35}
+.product-bottom>span{font-size:16px}
+.product-bottom small{font-size:11px;color:var(--sb-muted)}
+.buy-button{min-height:40px;padding:0 14px;border-radius:12px;font-size:13px}
+
+@media(max-width:760px){
+ /* Phones: the garden runs edge to edge under a floating header card and above the tab bar. */
+ .shell{grid-template-rows:calc(70px + env(safe-area-inset-top)) minmax(0,1fr) auto}
+ .stage{grid-area:1/1/3/2}
+ .mast{grid-area:1/1/2/2;z-index:5;align-self:end;height:56px;margin:0 12px;padding:0 8px 0 14px;border:var(--sb-card-edge);border-radius:16px;box-shadow:var(--sb-lift)}
+ .mast-brand strong{font-size:23px}
+ .bloom-mark{width:17px;height:25px}
+ .mast-brand strong span{font-style:normal;color:var(--sb-ink)}
+ .mast-points{min-height:32px;padding:0 10px;border-radius:999px;font-size:14px}
+ .mast-points small{display:none}
+ .mast-name{display:none}
+ .avatar{width:38px;height:38px;border:2px solid var(--sb-ink)}
+ .hud-clock{top:calc(82px + env(safe-area-inset-top));left:12px}
+ .hud-actions{top:calc(82px + env(safe-area-inset-top));right:12px}
+ .hud-hint{top:calc(140px + env(safe-area-inset-top));font-size:12px}
+ .hud-placement{top:calc(82px + env(safe-area-inset-top))}
+ .hud-card{left:12px;right:12px;bottom:14px;width:auto}
+ .hud-zoom{right:12px;bottom:auto;top:calc(140px + env(safe-area-inset-top));flex-direction:column-reverse}
+ .hud-zoom button+button{border-left:0;border-bottom:2px solid #E4D9BC}
+ .rail{height:calc(var(--sb-nav) + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:8px 18px calc(10px + env(safe-area-inset-bottom));border-top:2px solid var(--sb-edge)}
+ .rail button{min-height:0;min-width:0;font-size:12px;gap:2px}
+ .toast{bottom:calc(var(--sb-nav) + 16px + env(safe-area-inset-bottom))}
+ .connection-error,.update-banner{top:calc(140px + env(safe-area-inset-top))}
+
+ /* Every dialog is a paper sheet that rises from the tab bar. */
+ .modal,.modal.wide{width:100%;max-width:100%;margin:auto 0 0;max-height:calc(100dvh - 64px - env(safe-area-inset-top));padding:12px 18px calc(22px + env(safe-area-inset-bottom));border-width:2px 0 0;border-radius:24px 24px 0 0;box-shadow:0 -10px 40px #2E3B2A33}
+ .modal::before{content:'';display:block;width:44px;height:5px;border-radius:3px;background:var(--sb-edge);margin:0 auto 12px}
+ .modal-heading{margin-bottom:14px;padding-bottom:12px}
+ .modal-heading h2{font-size:25px;line-height:1.15;margin:4px 0}
+ .modal-heading p{font-size:14px;font-weight:600}
+ .modal-heading .eyebrow{font-size:10px;letter-spacing:1px}
+ .modal-heading .close{width:44px;height:44px;min-height:44px;border-radius:12px}
+ .store-intro{flex-direction:row;align-items:center;font-size:13px;padding:10px 14px}
+ .store-intro small{display:none}
+
+ /* Store items become rows: picture, words, price. */
+ .store-grid{grid-template-columns:minmax(0,1fr);gap:10px}
+ .store-card:has(.product-art){display:grid;grid-template-columns:72px minmax(0,1fr);grid-template-areas:"art name" "art text" "art bottom";column-gap:12px;align-items:start;padding:10px}
+ .store-card .product-art{grid-area:art;width:72px;height:72px;margin:0;align-self:center}
+ .store-card .product-art .item-picture{height:64px}
+ .store-card .product-tag{display:none}
+ .store-card h3{grid-area:name;font-size:17px;margin:0 0 2px}
+ .store-card p{grid-area:text;font-size:13px;min-height:0;margin:0 0 8px}
+ .store-card .product-bottom{grid-area:bottom;flex-direction:row;align-items:center;gap:8px}
+ .store-card .buy-button{width:auto;min-height:40px}
+}
+.mast-brand strong span{font-style:normal;color:var(--sb-ink)}
+.hud-card .hud-status-text strong{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.hud-quick{gap:5px;padding:0 4px}
+@media(max-width:760px){
+ .hud-hint{left:12px;transform:none;max-width:calc(100% - 90px);white-space:normal}
+ .hud-card .hud-status-text strong{font-size:19px}
+}
+@media(max-width:760px){
+ /* Sheets stop at the tab bar, which stays bright and tappable. */
+ .modal,.modal.wide{margin-bottom:calc(72px + env(safe-area-inset-bottom));max-height:calc(100dvh - 136px - env(safe-area-inset-top) - env(safe-area-inset-bottom));padding-bottom:20px;border-bottom:2px solid var(--sb-edge);box-shadow:0 -10px 40px #2E3B2A33}
+ .modal::backdrop{background:linear-gradient(to top,transparent calc(72px + env(safe-area-inset-bottom)),#2E3B2A61 0)}
+}
+.modal::backdrop{-webkit-backdrop-filter:none;backdrop-filter:none}
+.store-categories button,.fashion-tabs button{font-size:14px;min-height:42px}
