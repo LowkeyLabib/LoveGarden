@@ -1,8 +1,36 @@
 # Web Push notifications — plan
 
-Status: **planned, not built.** This branch (`feature/web-push`) holds the plan only.
-Build it after the Woodland garden update and the Storybook redesign land on `main`,
-then rebase this branch onto `main` before starting.
+Status: **built on `features`** (2026-12-15). The "As built" section below records how
+the build differs from the original plan, which follows it unchanged.
+
+## As built
+
+- **Decisions:** everything is on by default except purchases. There are no quiet hours
+  and no "what you missed" card yet.
+- **Events:**
+  - Planted, watered, bloom ready, bloom opened, gift hidden, gift found, song waiting
+    and song played (from `private.boombox_history`).
+  - Wish, for either person.
+  - Purchase, covering both decorations and fashion.
+- **Database:** migration `20261216120000_web_push.sql`, with tests in
+  `tests/push.test.mjs`.
+  - Notices are queued only for a partner who has a device and has that kind switched on.
+  - A bloom-ready notice is timed with `private.bloom_ready_at()` when the flower is
+    watered.
+- **Delivery:** there is no Database Webhook.
+  - Inserting into the outbox makes pg_net call `send-push`, and a pg_cron job does the
+    same every minute for delayed notices and retries.
+  - The function URL and the shared secret are kept in Supabase Vault.
+  - `send-push` takes notices with `claim_push_batch()` and reports back with
+    `finish_push_batch()`. Both are for the service role only.
+- **Sending:** encryption and VAPID signing use WebCrypto directly
+  (`supabase/functions/send-push/webpush.ts`). The code is checked against the RFC 8291
+  example in `tests/webpush.test.mjs`, so there is no third-party library.
+- **Service worker:** `generateSW` loads `public/push-sw.js` through
+  `workbox.importScripts`.
+- **Notification taps:** a tap opens `/?open=flower:<id>` and shows that flower's
+  details.
+- **Rollback:** `.local/rollback-web-push.sql`. It is not in git.
 
 ## Goal
 
