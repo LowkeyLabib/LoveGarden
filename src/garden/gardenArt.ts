@@ -19,6 +19,10 @@ export const propArt:Partial<Record<string,{frame:PropFrame;scale:number}>>={
 
 export const benchSprite={w:96,h:96,anchorX:48,anchorY:72,scale:.82};
 export const catHouseArt={w:86,h:69,anchorX:43,anchorY:45,scale:1};
+/** The mini Ferris wheel: a sheet of `frames` frames, 10 to a row, that turn it through one loop
+ * (tools/garden-preview/ferris.py), and a matching sheet of just its bulbs for night. */
+export const ferrisWheelArt={url:'/art/garden/ferris-wheel.png',lightsUrl:'/art/garden/ferris-wheel-lights.png',
+ w:86,h:115,anchorX:43,anchorY:95,scale:1,frames:60,sheetWidth:860,sheetHeight:690,secondsPerFrame:.3};
 const fenceSize={w:56,h:48,anchorX:28,anchorY:36,scale:1};
 type StandaloneProp={url:string;w:number;h:number;anchorX:number;anchorY:number;scale:number};
 export const standaloneArt:Partial<Record<string,StandaloneProp>>={
@@ -39,6 +43,7 @@ export function decorationArt(kind:string,facing=0):DecorationArt|undefined{
   x:0,y:0,...benchSprite};
  if(kind==='cat-house')return {url:catHouseUrl,sheetWidth:catHouseArt.w,sheetHeight:catHouseArt.h,
   x:0,y:0,...catHouseArt};
+ if(kind==='ferris-wheel')return {...ferrisWheelArt,x:0,y:0};
  const standalone=standaloneArt[kind];
  if(standalone)return {sheetWidth:standalone.w,sheetHeight:standalone.h,x:0,y:0,...standalone};
  const prop=propArt[kind];

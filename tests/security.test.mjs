@@ -273,7 +273,7 @@ test('PostgreSQL permissions, private storage, atomic rewards and purchases',asy
   assert.deepEqual(products.map(p=>[p.name,p.price]),[
    ['Clay Pots',40],['Birdhouse',40],['Heart Stepping Stones',50],['Wind Chimes',50],['Glowing Mushrooms',60],['Flower Cart',80],
    ['Picnic Spot',150],['Moon Nook Cat House',180],['Garden Swing',180],['Koi Pond',250],['Cherry Blossom Tree',300],
-   ['Rose Heart Arch',400],['Romantic Gazebo',550],['Moonlit Bridge',650],['Fairy Cottage',750],
+   ['Rose Heart Arch',400],['Romantic Gazebo',550],['Moonlit Bridge',650],['Fairy Cottage',750],['Mini Ferris Wheel',750],
   ]);
   const mapped=(await db.query('select id,x,y,pond_slot from public.planting_spots where id>=15 order by id')).rows;
   assert.deepEqual(mapped,[...retiredSpots,...pondSpots].map(p=>({id:p.id,x:p.x,y:p.y,pond_slot:p.pondSlot??null})));

@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import atlas from '../garden/objects.json';
-import {catHouseArt,catHouseUrl,objectsUrl,rainbowUrl} from '../garden/gardenArt';
+import {catHouseArt,catHouseUrl,ferrisWheelArt,objectsUrl,rainbowUrl} from '../garden/gardenArt';
 import {songbirdArt} from './gardenMotion';
 import type {TouchTargets,WorldView} from './PhaserGarden';
 import {fencePosts,gardenBounds,iso,scenery,spots} from '../garden/world';
@@ -47,6 +47,9 @@ export class GardenScene extends Phaser.Scene {
   this.load.image('objects',objectsUrl);
   if(!environmentReview&&!castReview)preloadLiveCast(this);
   this.load.image('cat-house',catHouseUrl);
+  const wheel={frameWidth:ferrisWheelArt.w,frameHeight:ferrisWheelArt.h};
+  this.load.spritesheet('ferris-wheel',ferrisWheelArt.url,wheel);
+  this.load.spritesheet('ferris-wheel-lights',ferrisWheelArt.lightsUrl,wheel);
   this.load.image('rainbow',rainbowUrl);
   this.load.spritesheet('songbird',songbirdArt.url,{frameWidth:songbirdArt.w,frameHeight:songbirdArt.h});
  }
@@ -117,16 +120,17 @@ export class GardenScene extends Phaser.Scene {
   this.rainbow?.setVisible(state.rainbowMode);
   const keep=new Set<string>();
   for(const p of worldObjects(state,now)){
-   const house=p.name==='cat-house';
-   if(!house&&!Object.hasOwn(atlas.frames,p.name))continue;
+   // Decorations with art of their own, outside the shared atlas.
+   const own=p.name==='cat-house'?catHouseArt:p.name==='ferris-wheel'?ferrisWheelArt:undefined;
+   if(!own&&!Object.hasOwn(atlas.frames,p.name))continue;
    keep.add(p.key);
    let image=this.placed.get(p.key);
    if(image&&(image.name!==p.name||image.getData('worldX')!==p.x||image.getData('worldY')!==p.y||image.getData('facing')!==(p.facing??0))){
     this.removePlaced(p.key,image);image=undefined;
    }
    if(!image){
-    image=house?this.add.image(p.x,p.y,'cat-house')
-     .setOrigin(catHouseArt.anchorX/catHouseArt.w,catHouseArt.anchorY/catHouseArt.h).setDepth(p.depth):
+    image=own?this.add.image(p.x,p.y,p.name,own===ferrisWheelArt?0:undefined)
+     .setOrigin(own.anchorX/own.w,own.anchorY/own.h).setDepth(p.depth):
      sceneryProp(this,p.name,p.x,p.y,p.depth,p.facing)??this.sprite(p.name as FrameName,p.x,p.y,p.depth);
     image.setName(p.name).setData({worldX:p.x,worldY:p.y,facing:p.facing??0});
     this.placed.set(p.key,image);

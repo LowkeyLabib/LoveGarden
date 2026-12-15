@@ -54,6 +54,7 @@ const decorationSizes: Record<string,number> = {
  'romantic-gazebo':3,
  'moonlit-bridge':3,
  'fairy-cottage':3,
+ 'ferris-wheel':3,
 };
 export const footprintRadius=(size:number)=>[0,0.65,1.25,1.7][size]??0;
 export const decorationRadius=(catalogId:string)=>footprintRadius(decorationSizes[catalogId]??0);

@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import {ferrisWheelArt} from '../garden/gardenArt';
 
 type Image=Phaser.GameObjects.Image;
 type Graphics=Phaser.GameObjects.Graphics;
@@ -190,5 +191,27 @@ export class HouseBirds{
    return;
   }
   bird.setVisible(false);
+ }
+}
+
+/**
+ * The mini Ferris wheel turns slowly: its art is a baked spritesheet of one loop
+ * (tools/garden-preview/ferris.py), stepped through in order. Its bulbs come on after dark from a
+ * matching sheet drawn above the night veil. With reduced motion it stands still.
+ */
+export class FerrisWheel{
+ private lights:Image;
+ constructor(scene:Phaser.Scene,private image:Image){
+  this.lights=scene.add.image(image.x,image.y,'ferris-wheel-lights',0)
+   .setOrigin(image.originX,image.originY).setScale(image.scaleX)
+   .setBlendMode(Phaser.BlendModes.ADD).setDepth(2420).setAlpha(0);
+ }
+ destroy(){this.lights.destroy();}
+
+ update(t:number,night:number,reduced:boolean){
+  const frame=reduced?0:Math.floor(t/ferrisWheelArt.secondsPerFrame)%ferrisWheelArt.frames;
+  if(this.image.frame.name!==String(frame))this.image.setFrame(frame);
+  this.lights.setFrame(frame).setVisible(this.image.visible)
+   .setAlpha(night*(.85+Math.sin(t*2.6+this.image.x)*.1));
  }
 }

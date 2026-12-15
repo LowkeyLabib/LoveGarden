@@ -5,7 +5,7 @@ import {clockState} from '../lib/clock.mjs';
 import type {GardenState} from '../lib/types';
 import {previewLight,previewWeather} from './preview';
 import {sceneryImage} from './scenery';
-import {FountainWater,HavenButterflies,HouseBirds} from './gardenMotion';
+import {FerrisWheel,FountainWater,HavenButterflies,HouseBirds} from './gardenMotion';
 
 type Image=Phaser.GameObjects.Image;
 const lampOffsets:Partial<Record<string,[number,number]>>={
@@ -27,6 +27,7 @@ export class Atmosphere {
  private fountains=new Map<Image,FountainWater>();
  private havens=new Map<Image,HavenButterflies>();
  private birds=new Map<Image,HouseBirds>();
+ private wheels=new Map<Image,FerrisWheel>();
  private veil:Phaser.GameObjects.Rectangle;
  private moon:Image;
  private clouds:Image[];
@@ -99,6 +100,7 @@ export class Atmosphere {
   if(name==='fountain')this.fountains.set(image,new FountainWater(this.scene,image));
   if(name==='butterfly')this.havens.set(image,new HavenButterflies(this.scene,image));
   if(name==='birdhouse'||name==='garden-birdhouse')this.birds.set(image,new HouseBirds(this.scene,image,name));
+  if(name==='ferris-wheel')this.wheels.set(image,new FerrisWheel(this.scene,image));
   const lights=name==='lantern'?[
    sceneryImage(this.scene,'lamp-pool',x,y,2400,scale),
    sceneryImage(this.scene,'lamp-halo',x,y-34*scale,2420,scale),
@@ -137,6 +139,8 @@ export class Atmosphere {
   this.havens.delete(image);
   this.birds.get(image)?.destroy();
   this.birds.delete(image);
+  this.wheels.get(image)?.destroy();
+  this.wheels.delete(image);
  }
 
  sync(state:GardenState,now:number,reviewNight=false){
@@ -223,6 +227,7 @@ export class Atmosphere {
   const awake=this.rain?0:Math.max(0,1-this.night*1.6);
   for(const wings of this.havens.values())wings.update(t,awake);
   for(const bird of this.birds.values())bird.update(t,awake,reduced);
+  for(const wheel of this.wheels.values())wheel.update(t,this.night,reduced);
   for(const [source,lights] of this.lights){
    const flicker=1+Math.sin(t*4.1+source.x)*.08*Math.sin(t*2.3+source.y);
    lights.forEach(light=>light.setAlpha(this.night*flicker));
