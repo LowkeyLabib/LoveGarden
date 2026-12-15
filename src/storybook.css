@@ -232,3 +232,43 @@ input::placeholder,textarea::placeholder{color:#8C9381}
 }
 .modal::backdrop{-webkit-backdrop-filter:none;backdrop-filter:none}
 .store-categories button,.fashion-tabs button{font-size:14px;min-height:42px}
+
+/* ── Readable type in every dialog: nothing below 11px, small print in muted ink ────────── */
+.eyebrow,.modal-eyebrow,.modal-heading .eyebrow,.soundtrack-cover .eyebrow,.login-illustration span{font-size:11px;font-weight:800;letter-spacing:1px;color:var(--sb-moss)}
+.fashion-kicker,.fashion-live,.fashion-state,.fashion-rarity{font-size:11px;font-weight:800;letter-spacing:.6px}
+.fashion-balance small,.fashion-confirm p{color:var(--sb-muted);font-size:12px}
+label span,.type-picker span,.privacy-note,.login-form>.small,.seed-detail .small,.collection-card span,.collection-card small,.transaction-list small,.activity-list small,.audio-setting small,.memory-dates,.product-bottom small,.collection-tabs span,.store-intro small{font-size:12px}
+.product-tag{font-size:11px}
+.store-card p,.fashion-card-copy p,.fashion-toolbar p,.fashion-hero p{font-size:13px;line-height:1.45}
+.collection-tabs button{font-size:14px;font-weight:700;color:var(--sb-muted)}
+.buy-button{font-size:13px}
+label{font-size:14px}
+.modal-heading p{font-size:14px;color:var(--sb-muted)}
+.memory-dates{color:var(--sb-muted)}
+
+/* Collection tabs: paper chips that wrap instead of hiding off the edge. */
+.collection-tabs{flex-wrap:wrap;gap:6px;overflow:visible;border-bottom:2px dashed var(--sb-edge);padding-bottom:14px;margin-bottom:18px}
+.collection-tabs button{min-height:38px;padding:6px 14px;border:2px solid #E0D4B4;border-radius:999px;background:var(--sb-paper-hi);font-size:14px}
+.collection-tabs button.selected{background:var(--sb-active);border-color:#C3D0A6;color:var(--sb-moss-ledge)}
+.collection-tabs span{background:var(--sb-paper);font-size:11px}
+@media(max-width:760px){
+ .collection-tabs button{font-size:13px;padding:5px 12px;min-height:36px}
+ /* Owned decorations stay compact: two to a row. */
+ .store-grid:not(:has(.product-art)){grid-template-columns:repeat(2,minmax(0,1fr))}
+ .store-grid:not(:has(.product-art)) .item-picture{height:96px}
+ .store-grid:not(:has(.product-art)) h3{font-size:16px;margin:6px 0 8px}
+ .store-grid:not(:has(.product-art)) .secondary{font-size:13px;padding:8px}
+}
+.remove-flower{color:#8E3B4F;font-weight:800}
+.connection-error~.update-banner{translate:0 78px}
+@media(max-width:760px){
+ /* Toasts drop in under the header so they never cover the actions card. */
+ .toast{top:calc(82px + env(safe-area-inset-top));bottom:auto;width:calc(100% - 24px);max-width:none;z-index:20}
+}
+@media(min-width:761px){
+ /* Wide screens: toasts sit at the top of the garden, clear of the actions card. */
+ .toast{top:calc(var(--mast,56px) + 62px);bottom:auto;z-index:20}
+}
+/* The song-waiting notice sits just below any ordinary toast. */
+.toast.dedication-recovery{top:calc(var(--mast,56px) + 124px);bottom:auto}
+@media(max-width:760px){.toast.dedication-recovery{top:calc(146px + env(safe-area-inset-top))}}
