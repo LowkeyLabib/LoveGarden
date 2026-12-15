@@ -129,7 +129,7 @@ test('PostgreSQL permissions, private storage, atomic rewards and purchases',asy
  await t.test('fashion purchases and wardrobes preserve the shared economy and enforce each owner',async()=>{
   const soloRequest=crypto.randomUUID(),duplicateRequest=crypto.randomUUID(),matchRequest=crypto.randomUUID();
   await as(null,'anon');
-  assert.equal((await one("select count(*)::int n from public.fashion_catalog where collection='classic'")).n,8);
+  assert.equal((await one("select count(*)::int n from public.fashion_catalog where collection='classic'")).n,11);
   const desi = (await db.query(`
    select f.ownership_target, count(distinct f.catalog_id)::int as items, count(v.sprite_ref)::int as variants
    from public.fashion_catalog f join public.fashion_variants v using (catalog_id)
@@ -271,7 +271,7 @@ test('PostgreSQL permissions, private storage, atomic rewards and purchases',asy
  await t.test('expanded decoration purchases and aquatic flowers reuse secure placement and rewards',async()=>{
   const products=(await db.query("select name,price from public.store_catalog where placement_size>0 order by price,id")).rows;
   assert.deepEqual(products.map(p=>[p.name,p.price]),[
-   ['Birdhouse',40],['Heart Stepping Stones',50],['Glowing Mushrooms',60],['Flower Cart',80],
+   ['Clay Pots',40],['Birdhouse',40],['Heart Stepping Stones',50],['Wind Chimes',50],['Glowing Mushrooms',60],['Flower Cart',80],
    ['Picnic Spot',150],['Moon Nook Cat House',180],['Garden Swing',180],['Koi Pond',250],['Cherry Blossom Tree',300],
    ['Rose Heart Arch',400],['Romantic Gazebo',550],['Moonlit Bridge',650],['Fairy Cottage',750],
   ]);
