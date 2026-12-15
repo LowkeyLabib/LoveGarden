@@ -1,6 +1,6 @@
 {
   "width": 512,
-  "height": 782,
+  "height": 824,
   "frames": {
     "plot": {
       "x": 0,
@@ -777,6 +777,22 @@
       "h": 30,
       "anchorX": 16,
       "anchorY": 21
+    },
+    "wind-chimes": {
+      "x": 0,
+      "y": 784,
+      "w": 21,
+      "h": 38,
+      "anchorX": 6,
+      "anchorY": 34
+    },
+    "clay-pots": {
+      "x": 22,
+      "y": 784,
+      "w": 33,
+      "h": 29,
+      "anchorX": 15,
+      "anchorY": 22
     }
   }
 }

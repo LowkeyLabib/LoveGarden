@@ -43,6 +43,8 @@ const decorationSizes: Record<string,number> = {
  'heart-stepping-stones':1,
  'glowing-mushrooms':1,
  'flower-cart':1,
+ 'wind-chimes':1,
+ 'clay-pots':1,
  'picnic-spot':2,
  'garden-swing':2,
  'cat-house':2,

@@ -18,7 +18,7 @@ export const propArt:Partial<Record<string,{frame:PropFrame;scale:number}>>={
 };
 
 export const benchSprite={w:96,h:96,anchorX:48,anchorY:72,scale:.82};
-export const catHouseArt={w:84,h:80,anchorX:40,anchorY:51,scale:1};
+export const catHouseArt={w:86,h:69,anchorX:43,anchorY:45,scale:1};
 const fenceSize={w:56,h:48,anchorX:28,anchorY:36,scale:1};
 type StandaloneProp={url:string;w:number;h:number;anchorX:number;anchorY:number;scale:number};
 export const standaloneArt:Partial<Record<string,StandaloneProp>>={

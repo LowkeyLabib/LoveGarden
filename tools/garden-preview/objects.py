@@ -28,6 +28,12 @@ P = {
     'light': iso.tones('#8e6e47','#c0965f','#eac180','#f7e4ae'),
     'linen': iso.tones('#7c6558','#b59780','#d7bda0','#f0dabc'),
 }
+P['terracotta']=iso.tones('#5a2f22','#8f4a32','#bd6b45','#e39a6a')
+P['clay']=iso.tones('#4f3226','#7d5038','#a8714c','#cf9a6c')
+P['brass']=iso.tones('#4d3a22','#80632f','#b8934a','#efd08a')
+P['leaf']=iso.tones('#203a2a','#355f3e','#5c8a4f','#94b46a')
+P['soil']=iso.tones('#24180f','#3a2819','#4d3624','#664a33')
+P['bloom']=iso.tones('#6b2f45','#a84a6a','#dc7f98','#f6bccb')
 ATLAS = json.loads((ROOT / 'src/garden/objects.json').read_text())
 PROPS = json.loads((SOURCE / 'props.json').read_text())['frames']
 LAYOUT = json.loads((SOURCE / 'layout.json').read_text())
@@ -499,6 +505,85 @@ def tiny(f,name):
     return im
 
 
+CAT_BEDS = (25.7, 13.5), (12.25, 26.95)  # where src/garden/catHouse.ts lays each cat down, in model units
+
+def cat_nook():
+    m = model()
+    box(m, (2, 2, 1.1), (25, 25, 1.1), 'wood')           # deck, reaching out to both beds
+    m.patterns['wood'] = lambda p, n: np.where(np.mod(p[:, 0] + p[:, 1] * .02, 4.2) < .55, -.2, .03)
+    box(m, (-19.5, 0, 11.5), (1.4, 20.5, 10), 'timber')   # the two back walls
+    box(m, (0, -19.5, 11.5), (20.5, 1.4, 10), 'timber')
+    for x, y in ((18.5, 18.5), (18.5, -19.5), (-19.5, 18.5)):
+        rail(m, (x, y, 2), (x, y, 22), 1.1, 'timber')
+    roof(m, 25, 25, 21.5, 11, 'green')
+    bead(m, (-6, -6, 4.2), (6, 6, 1.9), 'cream')           # a blanket in the back
+    for (x, y), mat in zip(CAT_BEDS, ('pink', 'moss')):
+        bead(m, (x - 1.5, y - 1.5, 3.0), (5.8, 5.8, 1.7), mat)  # cushion, centred under the napping cat
+    # a crescent moon on the gable, for the Moon Nook
+    moon = lambda p: np.maximum(np.linalg.norm(p - [0, 26.2, 24], axis=1) - 3.2, -(np.linalg.norm(p - [0, 27.3, 25.1], axis=1) - 2.7))
+    m.add(lambda p: np.maximum(moon(p), np.abs(p[:, 1] - 26.4) - .7), 'gold')
+    return m
+
+
+def wind_chimes(t=0.0):
+    """A wooden post with an arm, a brass ring hung with five tubes and a heart-shaped sail."""
+    m = model()
+    disk(m, 0, 0, 3.6, 0, 1.2, 'stone')
+    box(m, (0, 0, 15), (1.1, 1.1, 15), 'timber')
+    rail(m, (0, 0, 29.5), (-9.5, 0, 29.5), .75, 'wood')
+    rail(m, (0, 0, 26.5), (-4, 0, 29.5), .45, 'wood')
+    bead(m, (0, 0, 30.6), (1.5, 1.5, 1.1), 'wood')
+    hx, hy, hz = -8.5, 0, 29
+    sway = math.sin(t) * 1.2
+    rail(m, (hx, hy, hz), (hx + sway * .3, hy, hz - 3), .15, 'linen')
+    ring_z = hz - 3.2
+    m.add(iso.cylinder_z((hx + sway * .3, hy), 2.6, ring_z - .5, ring_z), 'wood')
+    for i in range(5):
+        a = i / 5 * math.tau + .4
+        x, y = hx + sway * .3 + math.cos(a) * 2.0, hy + math.sin(a) * 2.0
+        length = 6.5 + (i % 3) * 2.2
+        top = ring_z - .8
+        rail(m, (x, y, top), (x + sway * .5, y, top - length), .45, 'brass')
+    # the clapper and a little heart sail that catches the wind
+    rail(m, (hx + sway * .3, hy, ring_z), (hx + sway, hy, ring_z - 9), .1, 'linen')
+    cx, cz = hx + sway, ring_z - 11
+    for s in (-1, 1):
+        bead(m, (cx + s * .8, hy, cz + .7), (1.1, .3, 1.0), 'pink')
+    bead(m, (cx, hy, cz - .4), (1.0, .3, 1.3), 'pink')
+    return m
+
+
+def clay_pots():
+    """Three terracotta pots: a tall one with trailing ivy, a squat one of pink geraniums, and a
+    little one tipped on its side."""
+    m = model()
+    def pot(x, y, r, h, rim=True):
+        m.add(iso.smin([iso.cylinder_z((x, y), r * .78, 0, h * .3), iso.cylinder_z((x, y), r, h * .3, h)], 1.2), 'terracotta')
+        if rim:
+            m.add(iso.cylinder_z((x, y), r + .55, h - 1.3, h + .2), 'clay')
+        m.add(iso.cylinder_z((x, y), r - .2, h - .9, h - .3), 'soil')
+    pot(-4.5, -1.5, 4.0, 9.5)
+    for i in range(9):  # trailing ivy over the rim
+        a = i / 9 * math.tau
+        x, y = -4.5 + math.cos(a) * 3.6, -1.5 + math.sin(a) * 3.6
+        drop = 2 + (i % 3) * 2.2
+        rail(m, (x, y, 9.8), (x + math.cos(a) * 1.4, y + math.sin(a) * 1.4, 9.8 - drop), .55, 'leaf')
+        bead(m, (x + math.cos(a) * 1.5, y + math.sin(a) * 1.5, 9.8 - drop), (.9, .9, .7), 'leaf')
+    for i in range(6):
+        a = i / 6 * math.tau
+        bead(m, (-4.5 + math.cos(a) * 1.8, -1.5 + math.sin(a) * 1.8, 11), (1.5, 1.5, 1.2), 'leaf')
+    pot(3.5, 2.5, 3.4, 6.0)
+    for i in range(5):
+        a = i / 5 * math.tau
+        bead(m, (3.5 + math.cos(a) * 1.7, 2.5 + math.sin(a) * 1.7, 7.0), (1.6, 1.6, 1.1), 'leaf')
+    for i, (dx, dy, dz) in enumerate([(-1, 0, 9.2), (1.3, .8, 8.8), (0, -1.4, 8.6), (.4, 1.6, 9.6)]):
+        bead(m, (3.5 + dx, 2.5 + dy, dz), (1.15, 1.15, .9), 'bloom')
+    # a small pot on its side
+    Mt = iso.basis(30, 90)
+    m.add(iso.cut(iso.ellipsoid((5.2, -4.5, 2.0), (2.1, 2.6, 2.1), Mt), iso.ellipsoid((5.2, -6.0, 2.0), (1.5, 1.8, 1.5), Mt)), 'terracotta')
+    return m
+
+
 def foreground_assets():
     models={
         'birdhouse':birdhouse, 'garden-birdhouse':lambda:birdhouse(True),'arch':arch,
@@ -506,6 +591,7 @@ def foreground_assets():
         'heart-stepping-stones':stones,'glowing-mushrooms':mushroom_cluster,'flower-cart':flower_cart,
         'picnic-spot':picnic,'garden-swing':swing,'koi-pond':koi_pool,'romantic-gazebo':gazebo,
         'moonlit-bridge':bridge,'fairy-cottage':cabin,'rock':rock,
+        'wind-chimes':wind_chimes,'clay-pots':lambda:garden.scaled(clay_pots(),1.4),
     }
     return models
 
@@ -564,7 +650,7 @@ def build_objects():
             im=tiny(f,name)
         elif name in models or name.startswith('gift-'):
             m=models[name]() if name in models else gift(name.removeprefix('gift-'))
-            im=iso.render(m,f['w'],f['h'],f['anchorX'],f['anchorY'],38 if name in ('arch','rose-heart-arch','birdhouse','garden-birdhouse') else 0,P)
+            im=iso.render(m,f['w'],f['h'],f['anchorX'],f['anchorY'],38 if name in ('arch','rose-heart-arch','birdhouse','garden-birdhouse','wind-chimes','clay-pots') else 0,P)
             if name=='koi-pond':
                 pixels=np.array(im)
                 paint_basin(pixels)
@@ -575,4 +661,4 @@ def build_objects():
             raise ValueError(f'Missing artwork for {name}')
         atlas.paste(im,(f['x'],f['y']))
     atlas.save(OUT/'objects.png',optimize=True)
-    iso.render(cabin(True),84,80,40,51,0,P).save(OUT/'cat-house.png',optimize=True)
+    iso.render(cat_nook(),86,69,43,45,0,P).save(OUT/'cat-house.png',optimize=True)
