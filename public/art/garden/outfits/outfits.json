@@ -604,6 +604,117 @@
     "mehezad",
     "mehezad-activities"
    ]
+  },
+  "fashion/mehezad/winter-shawl-set": {
+   "slug": "mehezad-winter-shawl-set",
+   "person": "mehezad",
+   "sheets": [
+    "contact-live-bench",
+    "contact-live-bench-edges",
+    "contact-live-cats-mehezad",
+    "contact-live-couple-cat",
+    "contact-live-ground",
+    "contact-live-kitten-lift",
+    "contact-live-mehezad",
+    "contact-live-walk",
+    "contact-mehezad",
+    "contact-together",
+    "mehezad",
+    "mehezad-activities"
+   ]
+  },
+  "fashion/labib/winter-shawl-set": {
+   "slug": "labib-winter-shawl-set",
+   "person": "labib",
+   "sheets": [
+    "contact-labib",
+    "contact-live-bench",
+    "contact-live-bench-edges",
+    "contact-live-cats-labib",
+    "contact-live-couple-cat",
+    "contact-live-ground",
+    "contact-live-kitten-lift",
+    "contact-live-labib",
+    "contact-live-smoke",
+    "contact-live-walk",
+    "contact-together",
+    "labib",
+    "labib-activities"
+   ]
+  },
+  "fashion/mehezad/matching-knit-sweaters": {
+   "slug": "mehezad-matching-knit-sweaters",
+   "person": "mehezad",
+   "sheets": [
+    "contact-live-bench",
+    "contact-live-bench-edges",
+    "contact-live-cats-mehezad",
+    "contact-live-couple-cat",
+    "contact-live-ground",
+    "contact-live-kitten-lift",
+    "contact-live-mehezad",
+    "contact-live-walk",
+    "contact-mehezad",
+    "contact-together",
+    "mehezad",
+    "mehezad-activities"
+   ]
+  },
+  "fashion/labib/matching-knit-sweaters": {
+   "slug": "labib-matching-knit-sweaters",
+   "person": "labib",
+   "sheets": [
+    "contact-labib",
+    "contact-live-bench",
+    "contact-live-bench-edges",
+    "contact-live-cats-labib",
+    "contact-live-couple-cat",
+    "contact-live-ground",
+    "contact-live-kitten-lift",
+    "contact-live-labib",
+    "contact-live-smoke",
+    "contact-live-walk",
+    "contact-together",
+    "labib",
+    "labib-activities"
+   ]
+  },
+  "fashion/mehezad/gothic-velvet-set": {
+   "slug": "mehezad-gothic-velvet-set",
+   "person": "mehezad",
+   "sheets": [
+    "contact-live-bench",
+    "contact-live-bench-edges",
+    "contact-live-cats-mehezad",
+    "contact-live-couple-cat",
+    "contact-live-ground",
+    "contact-live-kitten-lift",
+    "contact-live-mehezad",
+    "contact-live-walk",
+    "contact-mehezad",
+    "contact-together",
+    "mehezad",
+    "mehezad-activities"
+   ]
+  },
+  "fashion/labib/gothic-velvet-set": {
+   "slug": "labib-gothic-velvet-set",
+   "person": "labib",
+   "sheets": [
+    "contact-labib",
+    "contact-live-bench",
+    "contact-live-bench-edges",
+    "contact-live-cats-labib",
+    "contact-live-couple-cat",
+    "contact-live-ground",
+    "contact-live-kitten-lift",
+    "contact-live-labib",
+    "contact-live-smoke",
+    "contact-live-walk",
+    "contact-together",
+    "labib",
+    "labib-activities"
+   ]
   }
  },
  "props": [

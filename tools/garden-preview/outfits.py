@@ -86,6 +86,18 @@ OUTFITS = {
         prints={'top': 'embroidery', 'drape': 'embroidery'},
         colors=dict(top='#efe2c2', trim='#c99a3a', border='#c99a3a', print='#d9b257', bottom='#f2ead6',
                     drape='#9e2233', shoe='#c99a3a')),
+    'fashion/labib/winter-shawl-set': dict(
+        person='labib', top='sweater', sleeve='long', bottom='trousers', shoe='shoe', extras=('shawl',),
+        prints={'top': 'knit', 'drape': 'embroidery'},
+        colors=dict(top='#8a6a4f', trim='#735740', print='#d9b46a', bottom='#3c4150', drape='#8e3540', shoe='#4a3426')),
+    'fashion/labib/matching-knit-sweaters': dict(
+        person='labib', top='sweater', sleeve='long', bottom='jeans', shoe='sneaker',
+        prints={'top': 'knit-heart'},
+        colors=dict(top='#b8434f', trim='#9c3541', print='#f6e7d8', bottom='#3b4a66', shoe='#e9e4da')),
+    'fashion/labib/gothic-velvet-set': dict(
+        person='labib', top='blazer', sleeve='long', bottom='jeans', shoe='boot',
+        extras=('lapels', 'buttons', 'belt'), prints={},
+        colors=dict(top='#18171c', trim='#9a9ca6', under='#2b2a31', bottom='#222128', shoe='#0d0c10')),
     # ---- Mehezad
     'fashion/mehezad/pink-summer-dress': dict(
         person='mehezad', top='bodice', sleeve='cap', bottom='bare', shoe='sandal',
@@ -197,6 +209,20 @@ OUTFITS = {
         prints={'skirt': 'embroidery', 'drape': 'embroidery', 'top': 'embroidery'}, border=2.8,
         colors=dict(top='#a51d2d', skirt='#a51d2d', drape='#c2283a', border='#d9a640', print='#f0c95a',
                     shoe='#d9a640')),
+    'fashion/mehezad/winter-shawl-set': dict(
+        person='mehezad', top='kurta', sleeve='long', bottom='churidar', shoe='jutti',
+        skirt=dict(length=.6, flare=1.3), drape='shawl', extras=('scoop', 'hem-border'), prints={'drape': 'embroidery'},
+        colors=dict(top='#36624f', skirt='#36624f', trim='#e9d9b0', border='#e9d9b0', print='#d9b46a',
+                    bottom='#efe8db', drape='#8e3540', shoe='#8a5a3a')),
+    'fashion/mehezad/matching-knit-sweaters': dict(
+        person='mehezad', top='sweater', sleeve='long', bottom='jeans', shoe='sneaker',
+        prints={'top': 'knit-heart'},
+        colors=dict(top='#f1e6d2', trim='#ddd0b8', print='#b8434f', bottom='#4a5a7a', shoe='#e9e4da')),
+    'fashion/mehezad/gothic-velvet-set': dict(
+        person='mehezad', top='bodice', sleeve='puff', bottom='bare', shoe='boot',
+        skirt=dict(length=1.0, flare=3.4), extras=('square-neck', 'necklace', 'lace', 'belt', 'sheen'),
+        prints={'skirt': 'stripes'},
+        colors=dict(top='#18171c', skirt='#18171c', trim='#2e2c35', print='#2a2830', top2='#2e2c35', shoe='#0d0c10')),
 }
 
 DEFAULTS = {'fashion/labib/default-black': 'labib', 'fashion/mehezad/default-pink': 'mehezad'}
@@ -259,6 +285,9 @@ def motif(kind, u, z):
         return a * a + b * b < .22
     if kind == 'stripes':
         return np.mod(u, 2.2) < .55
+    if kind == 'knit-heart':  # one heart knitted into the chest, over the left side
+        a, b = (u + 1.4) / 2.1, (z - 9.8) / 2.1
+        return (a * a + b * b - 1) ** 3 - a * a * b ** 3 < 0
     return np.zeros(len(u), bool)
 
 
@@ -271,7 +300,7 @@ def shade_pattern(kind):
         def fn(p, n):
             return .16 * np.clip(np.sin(p[:, 0] * .9 + p[:, 2] * .12), 0, 1) - .04
         return fn
-    if kind == 'knit':
+    if kind in ('knit', 'knit-heart'):
         return people.knit
     return None
 
@@ -416,7 +445,17 @@ def build(ch, pose, outfit):
             m.add(capsule(cuff - (cuff - mid) * .05, cuff, s1 - .1, s1 - .15), 'trim')
             continue
         cuff = ankle - d * ((0.2 if lab else -0.6) if bottom not in ('pajama',) else -.4)
-        m.add(capsule(hip, knee, t0 + gt, t1 + gt), bottom_mat if bottom != 'bare' else 'skin')
+        thigh = bottom_mat if bottom != 'bare' else 'skin'
+        if top == 'sweater':
+            # a sweater's hem sits level across the hips: the top of the thighs is the sweater
+            band = ch['torso'][0][0] - .2
+            def thigh(p, band=band):
+                z = torso_q(p)[:, 2]
+                out = np.full(len(p), bottom_mat, dtype=object)
+                out[z > band - 1.3] = 'trim'
+                out[z > band] = 'top'
+                return out
+        m.add(capsule(hip, knee, t0 + gt, t1 + gt), thigh)
         m.add(capsule(knee, cuff if bottom != 'bare' else ankle + (knee - ankle) * .08, s0 + gs, s1 + gs),
               printed(bottom_mat, 'bottom') if bottom_mat == 'bottom' else 'skin')
         if bottom == 'churidar':  # gathered folds above the ankle
@@ -467,7 +506,7 @@ def build(ch, pose, outfit):
         return out
 
     shell = {'hoodie': .62 if 'oversized' not in ex else .9, 'blazer': .5, 'pajama': .32, 'panjabi': .3, 'kurta': .22,
-             'sweater': .2}.get(top, 0.0)
+             'sweater': .5}.get(top, 0.0)
     if shell:
         sec = [(z, w + shell + (.2 if (top == 'blazer' and z > 12) else 0), dd + shell, y, x, yaw)
                for z, w, dd, y, x, yaw in sections[:-1]]
@@ -483,6 +522,8 @@ def build(ch, pose, outfit):
             out = torso_mat(p)
             low = (torso_q(p)[:, 2] < waist) & np.isin(out, ('bottom', 'skin'))
             out[low] = top_print(p[low])
+            if top == 'sweater':  # a ribbed band round the hem
+                out[torso_q(p)[:, 2] < sections[0][0] - .2] = 'trim'
             return out
         m.add(tor, torso_mat)
         m.add(body, shell_mat)
