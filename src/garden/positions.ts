@@ -1,9 +1,21 @@
-import {groundPoint,scenery,decorationPoint} from './world.ts';
+import {groundPoint,iso,scenery,decorationPoint} from './world.ts';
 import type {Decoration} from '../lib/types';
 import type {Direction,Person} from './characters.ts';
 
 type XY={x:number;y:number};
 export const facings=['se','sw','nw','ne'] as const;
+type Ground={u:number;v:number};
+const facingAngles:Record<Direction,number>={se:0,sw:90,nw:180,ne:270};
+const screenFacing=(from:Ground,to:Ground):Direction=>{
+ const a=iso(from.u,from.v),b=iso(to.u,to.v);
+ return `${b.y<a.y?'n':'s'}${b.x<a.x?'w':'e'}`;
+};
+/** Nearest of the four iso facings, keeping the current one until the heading is clearly past the diagonal. */
+export function walkFacing(current:Direction,from:Ground,to:Ground):Direction{
+ const heading=Math.atan2(to.v-from.v,to.u-from.u)*180/Math.PI;
+ const off=Math.abs(((heading-facingAngles[current])%360+540)%360-180);
+ return off<=58?current:screenFacing(from,to);
+}
 export const humanScale=.82;
 export type BenchSite=XY&{key:string;facing:number};
 

@@ -101,3 +101,23 @@ test('whoever reaches the bench second sits down beside the first instead of sta
  assert.ok(joined>0,'they never shared the bench');
  assert.ok(longest.labib<2000&&longest.mehezad<2000,`stood beside the seated partner for ${JSON.stringify(longest)} ms`);
 });
+
+test('nobody twitches left and right on the spot while getting round the other',()=>{
+ // Labib used to rock between the two sides of Mehezad every step when his spot for a little
+ // moment lay straight behind her, and replay her small hesitations while following her.
+ // Both gardens below caught that within their first minutes.
+ for(const [decorations,minutes] of [[[],6],[layout,25]]){
+  const state=scene(decorations), director=new CharacterDirector(true,true);
+  const recent={labib:[],mehezad:[]};
+  for(let t=0;t<=minutes*60_000;t+=80){
+   for(const p of director.update(state,t,.08)){
+    const r=recent[p.person];
+    r.push(p);if(r.length>25)r.shift();
+    const xs=r.map(q=>q.x),ys=r.map(q=>q.y);
+    const onTheSpot=Math.max(Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys))<12;
+    const turns=r.filter((q,i)=>i&&q.direction!==r[i-1].direction).length;
+    assert.ok(!onTheSpot||turns<=6,`${p.person} turned ${turns} times in 2 s on the spot at ${t} ms (${r.map(q=>q.direction).join(' ')})`);
+   }
+  }
+ }
+});

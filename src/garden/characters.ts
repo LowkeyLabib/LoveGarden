@@ -7,7 +7,7 @@ import type {GardenState,Seed} from '../lib/types';
 import {iso,groundPoint,scenery,decorationPoint,grid,pondRadius,spots,retiredSpots,decorationRadius,spotById} from './world.ts';
 import {isActiveFlower,flowerExpiresAt} from '../lib/flowers.ts';
 import {CastReviewSpace} from './castReviewSpace.ts';
-import {benchDirection,benchLane,benchSites,bodyOffset,type BenchSite} from './positions.ts';
+import {benchDirection,benchLane,benchSites,bodyOffset,walkFacing,type BenchSite} from './positions.ts';
 import {benchScoot,DedicationMoves,PassingWave} from './gardenTouches.ts';
 export type Person='labib'|'mehezad';
 export type Pose='idle'|'walk'|'sit'|'plant'|'water'|'sad'|'smoke';
@@ -26,13 +26,7 @@ const between=(a:Point,b:Point,t:number):Point=>({u:a.u+(b.u-a.u)*t,v:a.v+(b.v-a
 // scale, so a stroll keeps the same speed and stride in every direction across the screen.
 const axisLength=Math.hypot(16,8);
 const groundLength=(a:Point,b:Point)=>Math.hypot(b.u-a.u,b.v-a.v)*axisLength;
-const facingAngles:Record<Direction,number>={se:0,sw:90,nw:180,ne:270};
-/** Nearest of the four iso facings, keeping the current one until the heading is clearly past the diagonal. */
-export function walkFacing(current:Direction,from:Point,to:Point):Direction{
- const heading=Math.atan2(to.v-from.v,to.u-from.u)*180/Math.PI;
- const off=Math.abs(((heading-facingAngles[current])%360+540)%360-180);
- return off<=58?current:directionTo(from,to);
-}
+export {walkFacing};
 export function directionTo(a:Point,b:Point):Direction{const aa=iso(a.u,a.v),bb=iso(b.u,b.v);return `${bb.y<aa.y?'n':'s'}${bb.x<aa.x?'w':'e'}`;}
 const size=(name:string)=>name==='cottage'?1.7:name==='sign'?1:name==='fountain'?1.1:/oak|pine|willow|cherry|tree/.test(name)?.85:name==='bench'?.65:/bush|hydrangea|rock/.test(name)?.55:.3;
 export class WalkingMap{
@@ -178,6 +172,15 @@ class WalkingTrail{
  get end(){return this.marks[this.marks.length-1].at;}
  get start(){return this.marks[0].at;}
  add(point:Point){
+  // A short step back (she hesitated, or stepped aside for him) is not part of the way she went:
+  // replayed by whoever follows it, it becomes a twitch on the spot. Only the newest few pixels
+  // are ever dropped, and the follower always walks at least 20 behind, so his place is untouched.
+  while(this.marks.length>2){
+   const before=this.marks[this.marks.length-2].point,{point:last,at}=this.marks[this.marks.length-1];
+   const back=(last.u-before.u)*(point.u-last.u)+(last.v-before.v)*(point.v-last.v)<0;
+   if(!back||at-this.marks[this.marks.length-2].at>6)break;
+   this.marks.pop();
+  }
   const last=this.marks[this.marks.length-1],length=distance(last.point,point);
   if(length<.001)return;
   this.marks.push({point,at:last.at+length});
