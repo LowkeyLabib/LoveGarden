@@ -1,4 +1,4 @@
-import {atOffset,benchDirection,benchLane,contactOffsets,facings,bodyOffset,type BenchSite} from './positions.ts';
+import {atOffset,benchDirection,benchLane,contactOffsets,facings,bodyOffset,walkFacing,type BenchSite} from './positions.ts';
 import {catRows} from './shontu.ts';
 import {groundPoint,iso,scenery} from './world.ts';
 import type {CharacterPose,Person,Point,WalkingMap} from './characters.ts';
@@ -133,7 +133,19 @@ function makeSite(kind:Moment,actors:Pair<Mover>,map:WalkingMap,bench:XY,leader:
  }
  return null;
 }
-function approach(actor:Mover,route:Point[],budget:number,other:Mover,map:WalkingMap,seated:boolean){
+/**
+ * How someone is getting round their partner on the way to a moment. `side` is the way round
+ * they have committed to (0 until they first have to step aside) and `circling` how long, in
+ * seconds, they have been near her without reaching the next corner of their route. They may
+ * change sides once if the first way round is blocked; after that they wait where they are.
+ */
+type Steer={side:number;circling:number;turned:boolean};
+const steer=():Steer=>({side:0,circling:0,turned:false});
+/** Seconds of stepping round a partner before the moment is given up and both carry on with their day. */
+export const circlingLimit=2.5;
+/** Facing for a step, with the same hysteresis as ordinary walking so tiny sideways moves never flip it. */
+const stepFacing=(actor:Mover,from:Point,to:Point)=>walkFacing(actor.direction,from,to);
+function approach(actor:Mover,route:Point[],budget:number,other:Mover,map:WalkingMap,seated:boolean,way:Steer,seconds:number){
  actor.pose='idle';
  while(route.length){
   const a=screen(actor.point),neighbor=screen(other.point);
@@ -149,21 +161,35 @@ function approach(actor:Mover,route:Point[],budget:number,other:Mover,map:Walkin
   if(budget<=0)break;
   const t=Math.min(1,budget/length),p={x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t};
   if(gap(p,neighbor)<10&&gap(p,neighbor)<gap(a,neighbor)){
+   // Step round the partner. Whichever way round looks shorter is chosen once and then kept:
+   // re-choosing every step lets someone whose spot is straight behind her rock between the
+   // two sides forever, turning left and right on the spot.
    const goal=screen(route[route.length-1]),angle=Math.atan2(a.y-neighbor.y,a.x-neighbor.x);
    const delta=Math.min(.38,budget/11);
-   const options=[angle+delta,angle-delta].map(theta=>shift(neighbor,Math.cos(theta)*10.8,Math.sin(theta)*10.8))
-    .filter(q=>gap(a,q)<=budget+.1&&map.canTravel(actor.point,ground(q))).sort((l,r)=>gap(l,goal)-gap(r,goal));
-   if(options.length){actor.point=ground(options[0]);actor.direction=toward(a,options[0]);actor.pose='walk';}
+   const around=(side:number)=>{
+    const theta=angle+side*delta,q=shift(neighbor,Math.cos(theta)*10.8,Math.sin(theta)*10.8);
+    return gap(a,q)<=budget+.1&&map.canTravel(actor.point,ground(q))?q:null;
+   };
+   if(!way.side)way.side=gap(around(1)??a,goal)<=gap(around(-1)??a,goal)&&around(1)?1:-1;
+   let q=around(way.side);
+   if(!q&&!way.turned&&(q=around(-way.side))){way.side=-way.side;way.turned=true;}
+   way.circling+=seconds;
+   if(q){const there=ground(q);actor.direction=stepFacing(actor,actor.point,there);actor.point=there;actor.pose='walk';}
    return;
   }
+  // Close beside her, a clear step does not end the detour: it can lead straight back to the
+  // side just left. Only reaching the next corner of the route does.
+  if(gap(a,neighbor)<16)way.circling+=seconds;
   if(!seated&&map.canWalk(actor.point)&&!map.canTravel(actor.point,ground(p)))return;
-  actor.point=ground(p);actor.pose='walk';actor.direction=toward(a,b);
+  const there=ground(p);
+  actor.direction=stepFacing(actor,actor.point,there);actor.point=there;actor.pose='walk';
   if(t<1)return;
+  Object.assign(way,steer());
   route.shift();budget-=length;
  }
 }
 
-type Session={kind:Moment;initiator:Person;duration:number;site:Site;deadline:number;started:number|null;hugAfter:boolean};
+type Session={kind:Moment;initiator:Person;duration:number;site:Site;deadline:number;started:number|null;hugAfter:boolean;steer:Pair<Steer>};
 /** Cosmetic state only. Routes and timing are local, keyed to the existing garden clock. */
 export class LittleMoments{
  private session:Session|null=null;
@@ -182,7 +208,7 @@ export class LittleMoments{
   const initiator=kind==='flower'||kind==='hair'?'labib':roll()<.5?'labib':'mehezad';
   const site=this.precise?momentSite(kind,actors,map,seatBench,duration):makeSite(kind,actors,map,bench,initiator,duration);
   if(!site)return false;
-  this.session={kind,initiator,duration,site,deadline:now+20000,started:null,hugAfter:kind==='chase'&&roll()<.3};
+  this.session={kind,initiator,duration,site,deadline:now+20000,started:null,hugAfter:kind==='chase'&&roll()<.3,steer:[steer(),steer()]};
   return true;
  }
  step(now:number,dt:number,night:boolean,eligible:boolean,actors:Pair<Mover>,map:WalkingMap,bench:XY,seatBench?:BenchSite){
@@ -195,7 +221,10 @@ export class LittleMoments{
   const s=this.session;if(!s)return null;
   if(s.kind==='stars'&&!night||s.started===null&&now>s.deadline){this.cancel(now);return null;}
   if(s.started===null){
-   for(const i of [0,1] as const)approach(actors[i],s.site.routes[i],dt*38,actors[1-i],map,s.site.bench&&!this.precise);
+   for(const i of [0,1] as const)approach(actors[i],s.site.routes[i],dt*38,actors[1-i],map,s.site.bench&&!this.precise,s.steer[i],dt);
+   // Still circling a partner who is in the way of the spot: give the moment up so both go
+   // back to their routine and pick somewhere new, instead of standing pressed behind her.
+   if(s.steer.some(w=>w.circling>=circlingLimit)){this.cancel(now);return null;}
    if(s.site.routes.some(r=>r.length))return {bench:false};
    s.started=now;
   }
@@ -205,7 +234,7 @@ export class LittleMoments{
    if(s.hugAfter&&now>=(this.cooldowns.get('hug')??0)&&distance(actors[0].point,actors[1].point)<32){
     const site=this.precise?momentSite('hug',actors,map,seatBench,4300):makeSite('hug',actors,map,bench,s.initiator,4300);
     if(!site){this.cancel(now);return null;}
-    s.site=site;s.deadline=now+6000;
+    s.site=site;s.deadline=now+6000;s.steer=[steer(),steer()];
     s.kind='hug';s.hugAfter=false;s.duration=4300;s.started=null;
     return {bench:false};
    }
