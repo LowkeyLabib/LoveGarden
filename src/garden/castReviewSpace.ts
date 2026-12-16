@@ -1,7 +1,7 @@
 import {placementScenery} from './decorationPlacement.ts';
 import {isActiveFlower} from '../lib/flowers.ts';
 import type {GardenState} from '../lib/types';
-import {decorationPoint,fenceRuns,grid,groundPoint,hidingPlaces,iso,placementRadius,pondRadius,retiredSpots,scenery,spots} from './world.ts';
+import {decorationPoint,fenceRuns,grid,giftPoint,giftRadius,groundPoint,iso,placementRadius,pondRadius,retiredSpots,scenery,spots} from './world.ts';
 
 type Point={x:number;y:number};
 type Ground={u:number;v:number};
@@ -74,8 +74,9 @@ export class CastReviewSpace {
     return [d.catalog_id==='bench'?benchFootprint(p,d.facing??0):{point:p,radius:placementRadius(d.catalog_id)}];
    }),
    ...state.gifts.flatMap(g=>{
-    const p=hidingPlaces[g.location];
-    return p&&!g.claimed_at?[{point:groundPoint(p.x,p.y),radius:.4}]:[];
+    // Wherever the gift was hidden: one of the original places, or anywhere in the garden.
+    const p=giftPoint(g);
+    return p&&!g.claimed_at?[{point:{u:p.u,v:p.v},radius:giftRadius}]:[];
    }),
   ];
   return true;
