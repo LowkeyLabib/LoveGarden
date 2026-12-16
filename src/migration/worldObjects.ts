@@ -1,4 +1,4 @@
-import {availablePondSpots, decorationPoint, hidingPlaces, visibleLandSpots, waterSpotDepth} from '../garden/world.ts';
+import {availablePondSpots, decorationPoint, giftPoint, visibleLandSpots, waterSpotDepth} from '../garden/world.ts';
 import {growth} from '../lib/clock.mjs';
 import {isActiveFlower} from '../lib/flowers.ts';
 import type {GardenState} from '../lib/types';
@@ -22,7 +22,7 @@ export function worldObjects(state:GardenState, now:number):WorldSprite[] {
   if(bay)objects.push({key:'decor-'+d.inventory_id,name:d.catalog_id,x:bay.x,y:bay.y,depth:bay.y,facing:d.facing??undefined});
  }
  for(const gift of state.gifts){
-  const p=hidingPlaces[gift.location];
+  const p=giftPoint(gift);
   if(p&&!gift.claimed_at)objects.push({key:'gift-'+gift.id,name:'gift-'+gift.kind,x:p.x,y:p.y,depth:p.y});
  }
  return objects;

@@ -15,11 +15,11 @@ import { CastReviewControls } from './CastReviewControls';
 import {castReviewCamera} from '../garden/castReview';
 import {DecorationLights,PondLife,SceneryLife,MushroomFireflies} from '../garden/DecorationDetails';
 import {connectGardenCamera,type Camera} from '../garden/camera';
-import { iso, spots, hidingPlaces, scenery, fencePosts, gardenBounds, availablePondSpots, spotById, visibleLandSpots, decorationPoint, groundPoint, placementRadius, waterSpotDepth } from '../garden/world';
-import {placementBlocker,type PlacementPoint} from '../garden/decorationPlacement';
+import { iso, spots, giftPoint, giftRadius, scenery, fencePosts, gardenBounds, availablePondSpots, spotById, visibleLandSpots, decorationPoint, groundPoint, placementRadius, waterSpotDepth } from '../garden/world';
+import {placementBlocker,type Placeable,type PlacementPoint} from '../garden/decorationPlacement';
 export { spots, hidingPlaces, decorSlots } from '../garden/world';
 
-type Props={onWish?:(wish:string)=>Promise<unknown>;onCancelPlacement?:()=>void;chime:()=>void;homeView?:Camera;state:GardenState;now:number;onSpot:(n:number)=>void;onSeed:(s:Seed)=>void;onGift:(g:Gift)=>void;onPlace:(point:PlacementPoint,facing:number)=>void;placingBusy?:boolean;onMove:(id:string)=>void;placing:string|null};
+type Props={onWish?:(wish:string)=>Promise<unknown>;onCancelPlacement?:()=>void;chime:()=>void;homeView?:Camera;state:GardenState;now:number;onSpot:(n:number)=>void;onSeed:(s:Seed)=>void;onGift:(g:Gift)=>void;onPlace:(point:PlacementPoint,facing:number)=>void;hidingGift?:boolean;onHideAt?:(point:PlacementPoint)=>void;onCancelHide?:()=>void;placingBusy?:boolean;onMove:(id:string)=>void;placing:string|null};
 type Effect={id:string;x:number;y:number;kind:'water'|'bloom'|'gift'};
 const diamond='0,-15 29,0 0,15 -29,0';
 const cameraHintKey='lovegarden.camera-hint-dismissed';
@@ -34,7 +34,7 @@ function positionTouch(target:SVGGElement|null,point:TouchPoint|undefined,zoom=1
  hit.setAttribute('x',String(-radius));hit.setAttribute('y',String(-radius));
  hit.setAttribute('width',String(radius*2));hit.setAttribute('height',String(radius*2));
 }
-export default function Garden({onWish,chime,homeView,state,now,onSpot,onSeed,onGift,onPlace,onMove,onCancelPlacement,placing,placingBusy}:Props){
+export default function Garden({onWish,chime,homeView,state,now,onSpot,onSeed,onGift,onPlace,onMove,onCancelPlacement,placing,placingBusy,hidingGift=false,onHideAt,onCancelHide}:Props){
  // If the engine fails to load, try once more; after that the garden area stays empty.
  const [engineFailures,setEngineFailures]=useState(0);
  const onEngineError=useCallback(()=>setEngineFailures(n=>n+1),[]);
@@ -82,32 +82,39 @@ export default function Garden({onWish,chime,homeView,state,now,onSpot,onSeed,on
  const previous=useRef<Map<string,{watered:boolean;bloom:boolean;claimed:boolean}>|null>(null);
  const cycle=clockState(now,state.epoch);
  const lighting=previewLight?Number(previewLight==='night'):state.rainbowMode?0:cycle.night;
- const placingItem=state.inventory.find(item=>item.id===placing);
+ // Choosing a spot on the ground works the same for a decoration and for a gift being hidden.
+ const placingItem=hidingGift?undefined:state.inventory.find(item=>item.id===placing);
+ const placeable:Placeable|undefined=hidingGift?{gift:true}:placingItem;
+ const placeId=hidingGift?'gift':placingItem?.id;
+ const choosing=!!placing||hidingGift;
  const [placement,setPlacement]=useState<{id:string;point:PlacementPoint;facing:number}|null>(null);
- useEffect(()=>setPlacement(null),[placing]);
- const moved=state.decorations.find(d=>d.inventory_id===placing);
- const candidate=placement?.id===placing?placement:null;
+ useEffect(()=>setPlacement(null),[placing,hidingGift]);
+ const moved=hidingGift?undefined:state.decorations.find(d=>d.inventory_id===placing);
+ const candidate=placement&&placement.id===placeId?placement:null;
  const facing=candidate?.facing??moved?.facing??0;
- const blocker=candidate&&placingItem?placementBlocker(candidate.point,placingItem,state,now):null;
+ const blocker=candidate&&placeable?placementBlocker(candidate.point,placeable,state,now):null;
+ const placeRadius=placingItem?placementRadius(placingItem.catalog_id):giftRadius;
+ const confirmPlacement=(point:PlacementPoint)=>hidingGift?onHideAt?.(point):onPlace(point,facing);
+ const cancelPlacement=()=>hidingGift?onCancelHide?.():onCancelPlacement?.();
  function selectPlacement(event:MouseEvent<SVGRectElement>){
-  if(!placingItem||placingBusy)return;
+  if(!placeId||placingBusy)return;
   const matrix=event.currentTarget.getScreenCTM();
   if(!matrix)return;
   const screen=new DOMPoint(event.clientX,event.clientY).matrixTransform(matrix.inverse());
   const {u,v}=groundPoint(screen.x,screen.y);
-  setPlacement({id:placingItem.id,point:{u:Number(u.toFixed(3)),v:Number(v.toFixed(3))},facing});
+  setPlacement({id:placeId,point:{u:Number(u.toFixed(3)),v:Number(v.toFixed(3))},facing});
  }
  function nudgePlacement(event:KeyboardEvent<SVGRectElement>){
-  if(!placingItem||placingBusy)return;
+  if(!placeId||placingBusy)return;
   const shift:Record<string,[number,number]>={ArrowUp:[0,-12],ArrowDown:[0,12],ArrowLeft:[-12,0],ArrowRight:[12,0]};
-  if(event.key==='Escape'){onCancelPlacement?.();return;}
-  if(event.key==='Enter'&&candidate&&!blocker){event.preventDefault();onPlace(candidate.point,facing);return;}
+  if(event.key==='Escape'){cancelPlacement();return;}
+  if(event.key==='Enter'&&candidate&&!blocker){event.preventDefault();confirmPlacement(candidate.point);return;}
   const step=shift[event.key];
   if(!step)return;
   event.preventDefault();
   const point=candidate?.point??(moved&&decorationPoint(moved))??groundPoint(bridge.view?.x??320,bridge.view?.y??220);
   const {x,y}=iso(point.u,point.v);
-  setPlacement({id:placingItem.id,point:groundPoint(x+step[0],y+step[1]),facing});
+  setPlacement({id:placeId,point:groundPoint(x+step[0],y+step[1]),facing});
  }
  function rotateBench(){
   if(!placingItem||placingBusy)return;
@@ -123,11 +130,11 @@ export default function Garden({onWish,chime,homeView,state,now,onSpot,onSeed,on
  useEffect(()=>{
   const next=new Map<string,{watered:boolean;bloom:boolean;claimed:boolean}>(), additions:Effect[]=[];
   for(const seed of state.seeds.filter(seed=>isActiveFlower(seed,now))){const value={watered:!!seed.watered_at,bloom:growth(seed.watered_at,now,state.epoch)===1,claimed:false};next.set(seed.id,value);const old=previous.current?.get(seed.id),p=waterSpots.find(s=>s.id===seed.spot)??spotById.get(seed.spot);if(old&&p){if(!old.watered&&value.watered)additions.push({...p,id:seed.id,kind:'water'});else if(!old.bloom&&value.bloom)additions.push({...p,id:seed.id,kind:'bloom'});}}
-  for(const gift of state.gifts){const value={watered:false,bloom:false,claimed:!!gift.claimed_at};next.set(gift.id,value);const old=previous.current?.get(gift.id),p=hidingPlaces[gift.location];if(old&&!old.claimed&&value.claimed&&p)additions.push({id:gift.id,...p,kind:'gift'});}
+  for(const gift of state.gifts){const value={watered:false,bloom:false,claimed:!!gift.claimed_at};next.set(gift.id,value);const old=previous.current?.get(gift.id),p=giftPoint(gift);if(old&&!old.claimed&&value.claimed&&p)additions.push({id:gift.id,...p,kind:'gift'});}
   previous.current=next;if(additions.length)setEffects(e=>[...e,...additions]);
  },[state.seeds,state.gifts,state.epoch,now,waterSpots]);
  useEffect(()=>{if(!effects.length)return;const timeout=window.setTimeout(()=>setEffects([]),1500);return()=>window.clearTimeout(timeout);},[effects]);
- const objectProps=(label:string,action:()=>void,placement=false)=>placing&&!placement?{}:({role:'button',tabIndex:0,'aria-label':label,className:'world-object',onClick:action,onKeyDown:(e:KeyboardEvent)=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();action();}}});
+ const objectProps=(label:string,action:()=>void,placement=false)=>choosing&&!placement?{}:({role:'button',tabIndex:0,'aria-label':label,className:'world-object',onClick:action,onKeyDown:(e:KeyboardEvent)=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();action();}}});
  const objects:{key:string;y:number;x:number;node:ReactNode}[]=[];
  for(const spot of visibleLandSpots(activeSeeds)){const seed=activeSeeds.get(spot.id);const value=seed?growth(seed.watered_at,now,state.epoch):0;const stage=!seed?.watered_at?0:value===1?3:value<.33?1:2;const status=!seed?.watered_at?'needs water':stage===3?'in bloom':stage===1?'sprouting':'budding';
   objects.push({key:`plot-${spot.id}`,x:spot.x,y:spot.y,node:<g transform={`translate(${spot.x} ${spot.y})`}><g {...objectProps(seed?`Plot ${spot.id+1}: ${seed.flower_type}, ${status}`:`Empty plot ${spot.id+1}${state.role==='GARDENER'?', plant a memory':''}`,()=>seed?onSeed(seed):onSpot(spot.id))}>
@@ -152,7 +159,7 @@ export default function Garden({onWish,chime,homeView,state,now,onSpot,onSeed,on
    {seed?.flower_type==='moon-lily'&&stage===3&&<circle cy="-10" r="17" fill="url(#lily-light)" opacity={lighting} pointerEvents="none"/>}
   </g>});
  }
- for(const gift of state.gifts){const p=hidingPlaces[gift.location];if(!p||gift.claimed_at)continue;objects.push({key:gift.id,...p,node:<g transform={`translate(${p.x} ${p.y})`}><g {...objectProps(`Discover ${gift.kind} ${p.name.toLowerCase()}`,()=>onGift(gift))}><rect className="gift-focus" x="-19" y="-38" width="38" height="45" rx="2"/></g><path className="bloom-spark" d="M18-32v6m-3-3h6" stroke="#fff1ad" strokeWidth="2"/></g>});}
+ for(const gift of state.gifts){const p=giftPoint(gift);if(!p||gift.claimed_at)continue;objects.push({key:gift.id,x:p.x,y:p.y,node:<g transform={`translate(${p.x} ${p.y})`}><g {...objectProps(`Discover ${gift.kind} ${p.name.toLowerCase()}`,()=>onGift(gift))}><rect className="gift-focus" x="-19" y="-38" width="38" height="45" rx="2"/></g><path className="bloom-spark" d="M18-32v6m-3-3h6" stroke="#fff1ad" strokeWidth="2"/></g>});}
  for(const decoration of state.decorations){const p=decorationPoint(decoration);if(p&&decoration.catalog_id==='koi-pond')objects.push({key:decoration.inventory_id,...p,node:<g data-decoration={decoration.catalog_id} data-slot={decoration.slot} transform={`translate(${p.x} ${p.y})`}><PondLife/></g>});}
  objects.sort((a,b)=>a.y-b.y||a.x-b.x);
  return <div className="garden-world" data-boombox={!!state.boombox} style={{'--night':lighting} as CSSProperties} data-light={cycle.day?'day':'night'} data-sleeping={!awake} data-angry={state.angryMode} data-rainbow={state.rainbowMode}>
@@ -163,11 +170,11 @@ export default function Garden({onWish,chime,homeView,state,now,onSpot,onSeed,on
   <defs><radialGradient id="lamp-light"><stop stopColor="#ffda78" stopOpacity=".5"/><stop offset="1" stopColor="#ffd879" stopOpacity="0"/></radialGradient></defs>
   <rect x={gardenBounds.x-1600} y={gardenBounds.y-1000} width={4480} height={2728} fill="transparent" aria-hidden="true"/>
   <>
-  {!placing&&!state.noDataMode&&<>
+  {!choosing&&!state.noDataMode&&<>
    {!environmentReview&&!state.angryMode&&<g ref={shontuTarget} visibility="hidden" {...objectProps('Peek at sleeping Shontu',()=>bridge.scene?.peekAtShontu())}><rect className="garden-touch-hit" rx="8"/></g>}
    {!environmentReview&&boxPlaying&&<g ref={boomboxTarget} visibility="hidden" {...objectProps('Show the playing song title',()=>window.dispatchEvent(new Event('boombox-show-title')))}><rect className="garden-touch-hit" rx="8"/></g>}
   </>}
-  {!placing&&state.decorations.filter(d=>owned.has(d.inventory_id)&&decorationPoint(d)).sort((a,b)=>decorationPoint(a)!.y-decorationPoint(b)!.y).map(d=>{
+  {!choosing&&state.decorations.filter(d=>owned.has(d.inventory_id)&&decorationPoint(d)).sort((a,b)=>decorationPoint(a)!.y-decorationPoint(b)!.y).map(d=>{
    const p=decorationPoint(d)!,a=decorationArt(d.catalog_id,d.facing),f=a&&{anchorX:a.anchorX*a.scale,anchorY:a.anchorY*a.scale,w:a.w*a.scale,h:a.h*a.scale};
    if(!p||!f)return null;
    const name=state.catalog.find(c=>c.id===d.catalog_id)?.name??d.catalog_id;
@@ -183,14 +190,14 @@ export default function Garden({onWish,chime,homeView,state,now,onSpot,onSeed,on
    {state.decorations.filter(d=>d.catalog_id==='cherry-blossom-tree').slice(0,6).map(d=>{const p=decorationPoint(d);return p&&<SceneryLife key={d.inventory_id} kind={d.catalog_id} {...p}/>;})}
   </g>
   <g opacity={1-lighting*.75} pointerEvents="none">{[[569,160],[583,179],[555,170],[351,317],[371,320]].map(([x,y],i)=><g key={i} transform={`translate(${x} ${y})`}><path className="garden-petal" d="M0 0h3v1h-1v2H0Z" fill="#f6c6d0" style={{animationDelay:`${-i*3.3}s`}}/></g>)}</g>
-  {placingItem&&<rect x={gardenBounds.x-1600} y={gardenBounds.y-1000} width={4800} height={2800} fill="transparent"
-    role="application" tabIndex={0} aria-label="Choose a decoration position. Use arrow keys to move and Enter to place."
+  {placeable&&<rect x={gardenBounds.x-1600} y={gardenBounds.y-1000} width={4800} height={2800} fill="transparent"
+    role="application" tabIndex={0} aria-label={hidingGift?'Choose where to hide the gift. Use arrow keys to move and Enter to hide it.':'Choose a decoration position. Use arrow keys to move and Enter to place.'}
     onClick={selectPlacement} onKeyDown={nudgePlacement} style={{cursor:'crosshair'}}/>}
-  {candidate&&placingItem&&<g pointerEvents="none" aria-hidden="true"
+  {candidate&&placeable&&<g pointerEvents="none" aria-hidden="true"
     transform={`translate(${iso(candidate.point.u,candidate.point.v).x} ${iso(candidate.point.u,candidate.point.v).y})`}>
-    <ellipse cx="0" cy="0" rx={placementRadius(placingItem.catalog_id)*22.6} ry={placementRadius(placingItem.catalog_id)*11.3}
+    <ellipse cx="0" cy="0" rx={placeRadius*22.6} ry={placeRadius*11.3}
      fill={blocker?'#bd556b88':'#d4f2aa88'} stroke={blocker?'#a64258':'#506330'}/>
-    <g opacity=".65"><DecorationSprite kind={placingItem.catalog_id} facing={facing}/></g>
+    <g opacity=".65">{placingItem?<DecorationSprite kind={placingItem.catalog_id} facing={facing}/>:<PixelSprite name="gift-box"/>}</g>
   </g>}
   <g pointerEvents="none">{effects.map((effect,i)=><g key={`${effect.id}-${i}`} transform={`translate(${effect.x} ${effect.y-20})`}><g className="world-feedback">{[-12,-5,2,9,16].map((x,n)=><rect key={x} x={x} y={-n%3*5} width="3" height={effect.kind==='water'?6:3} fill={effect.kind==='water'?'#b9f2f2':'#ffe6a0'}/>)}<text textAnchor="middle" y="-18">{effect.kind==='water'?'Watered':effect.kind==='bloom'?'In bloom!':'Discovered!'}</text></g></g>)}</g>
  </>
@@ -198,12 +205,12 @@ export default function Garden({onWish,chime,homeView,state,now,onSpot,onSeed,on
  {awake&&(previewLight?previewLight==='night':!cycle.day)&&!state.angryMode&&!state.rainbowMode&&!state.noDataMode&&<WishStar key={state.role} bridge={bridge} player={state.role==="GARDENER"||state.role==="CARETAKER"} chime={chime} onWish={onWish}/>}
  <div className="hud hud-zoom"><button aria-label="Zoom out" title="Zoom out" onClick={()=>camera.current?.zoom(1/1.2)}><Icon name="minus" size={17}/></button><button aria-label="Reset view" title="Reset view" onClick={()=>camera.current?.reset()}><Icon name="reset" size={16}/></button><button aria-label="Zoom in" title="Zoom in" onClick={()=>camera.current?.zoom(1.2)}><Icon name="plus" size={17}/></button></div>
  {castReview&&<CastReviewControls actor={castReview} bridge={bridge}/>}
- {showCameraHint&&!castReview&&!state.angryMode&&!placing&&<div className="hud hud-hint"><span>Drag to explore • Scroll to zoom</span><span>Drag to explore • Pinch to zoom</span></div>}
- {placingItem&&<div className="hud hud-placement">
-  <span role="status">{blocker??(candidate?'Ready to place.':'Choose a spot in the garden.')}</span>
-  {placingItem.catalog_id==='bench'&&<button onClick={rotateBench} disabled={placingBusy}>Rotate bench · {['SE','SW','NW','NE'][facing]}</button>}
-  <button disabled={!candidate||!!blocker||placingBusy} onClick={()=>candidate&&onPlace(candidate.point,facing)}>{moved?'Move here':'Place here'}</button>
-  <button onClick={onCancelPlacement} disabled={placingBusy}>Cancel</button>
+ {showCameraHint&&!castReview&&!state.angryMode&&!choosing&&<div className="hud hud-hint"><span>Drag to explore • Scroll to zoom</span><span>Drag to explore • Pinch to zoom</span></div>}
+ {placeable&&<div className="hud hud-placement">
+  <span role="status">{blocker??(candidate?(hidingGift?'Ready to hide.':'Ready to place.'):(hidingGift?'Choose where to hide the gift.':'Choose a spot in the garden.'))}</span>
+  {placingItem?.catalog_id==='bench'&&<button onClick={rotateBench} disabled={placingBusy}>Rotate bench · {['SE','SW','NW','NE'][facing]}</button>}
+  <button disabled={!candidate||!!blocker||placingBusy} onClick={()=>candidate&&confirmPlacement(candidate.point)}>{hidingGift?'Hide here':moved?'Move here':'Place here'}</button>
+  <button onClick={cancelPlacement} disabled={placingBusy}>Cancel</button>
  </div>}
  {inspected&&!placing&&<Modal title={state.catalog.find(c=>c.id===inspected.catalog_id)?.name??'Decoration'} onClose={()=>setInspectedId(null)}>
    <p>Choose a free spot anywhere in the garden.</p>

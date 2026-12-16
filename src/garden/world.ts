@@ -20,6 +20,16 @@ export const hidingPlaces=[
  {...iso(20,19),name:'In the sunset meadow'}, {...iso(-3,19),name:'Near the lower pond bank'},
  {...iso(12,-3),name:'Beyond the north beds'},
 ];
+/** Gifts take up this much ground, in grid units, wherever they are hidden. */
+export const giftRadius=.4;
+export type GiftPosition={location:number;placement_u?:number|null;placement_v?:number|null};
+/** Where a gift sits: its free position, or one of the original hiding places. */
+export function giftPoint(gift:GiftPosition){
+ const {placement_u:u,placement_v:v}=gift;
+ if(Number.isFinite(u)&&Number.isFinite(v))return {u:u!,v:v!,...iso(u!,v!),name:'Somewhere in the garden'};
+ const p=hidingPlaces[gift.location];
+ return p?{...groundPoint(p.x,p.y),...p}:undefined;
+}
 const originalBays=[[7,14],[10,14],[13,14],[16,13],[3,6],[11,2],[18,7],[18,11],[9,16],[14,16]];
 const newBays=[
  [-7,-6,3],[-2,-6,2],[14,-6,3],[20,-6,3],[26,-6,3],[26,-1,2],
