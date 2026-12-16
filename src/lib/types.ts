@@ -22,4 +22,6 @@ export type PublicFashionState = Pick<FashionState,'variants'|'equipped'>;
 export type FashionPurchaseResult = {ownership_id:string; catalog_id:string; purchased:boolean; balance:number};
 export type FashionEquipResult = {character:FashionCharacter; slot:FashionSlot; catalog_id:string; sprite_ref:string};
 export type BoomboxScene = {dedication_id:string|null;playing:boolean;expires_at:string|null};
-export type GardenState = {wishes?:Wish[];musicPlaying?:boolean;boombox?:boolean;sharedBoombox?:boolean;boomboxScene?:BoomboxScene;seeds:Seed[]; gifts:Gift[]; decorations:Decoration[]; catalog:Catalog[]; inventory:Inventory[]; transactions:Transaction[]; fashion:PublicFashionState; balance:number; role:Role; epoch:number; serverTime:number; angryMode:boolean; rainbowMode:boolean; noDataMode:boolean};
+/** A shared "Swing together": both of them ride this swing (a decoration's inventory id) from `at`. */
+export type SwingTogether = {decoration:string;at:number};
+export type GardenState = {swingReady?:boolean;swingTogether?:SwingTogether;wishes?:Wish[];musicPlaying?:boolean;boombox?:boolean;sharedBoombox?:boolean;boomboxScene?:BoomboxScene;seeds:Seed[]; gifts:Gift[]; decorations:Decoration[]; catalog:Catalog[]; inventory:Inventory[]; transactions:Transaction[]; fashion:PublicFashionState; balance:number; role:Role; epoch:number; serverTime:number; angryMode:boolean; rainbowMode:boolean; noDataMode:boolean};

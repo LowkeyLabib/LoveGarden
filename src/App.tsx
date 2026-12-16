@@ -7,7 +7,7 @@ import FashionBoutique from './components/FashionBoutique';
 import NotificationSettings from './components/NotificationSettings';
 import { refreshPush, disablePush } from './lib/push';
 import { useGardenAudio } from './audio/useGardenAudio';
-import {dryRoutinePreview,readOnly,previewLight,previewWish} from './migration/preview';
+import {dryRoutinePreview,readOnly,previewLight,previewWish,previewSwing,previewDecorations} from './migration/preview';
 import Garden, { spots } from './components/Garden';
 import type { PlacementPoint } from './garden/decorationPlacement';
 import {availablePondSpots,giftPoint} from './garden/world';
@@ -17,7 +17,7 @@ import SpotifyMemoryPlayer from './components/SpotifyMemoryPlayer';
 import { Icon, Flower, ItemPicture } from './components/Art';
 import {Avatar} from './components/Avatar';
 import { Compose, Login, Empty, giftNames, date, errorMessage, titleCase } from './components/Forms';
-import { supabase, emptyGarden, loadGarden, loadChanges, type GardenPart, rpc, openMemory, signedPhoto, makeWish } from './lib/api';
+import { supabase, emptyGarden, loadGarden, loadChanges, type GardenPart, rpc, openMemory, signedPhoto, makeWish, swingTogether } from './lib/api';
 import { growth, clockState } from './lib/clock.mjs';
 import {isActiveFlower,isCollectedFlower,flowerExpiresAt} from './lib/flowers';
 import type { Content, FashionEquipResult, GardenState, Seed, Wish } from './lib/types';
@@ -51,6 +51,7 @@ export default function App(){
  const [archiveLoaded,setArchiveLoaded]=useState(false);
  /** Wishes made on a review link stay on this page and are never saved. */
  const [previewWishes,setPreviewWishes]=useState<Wish[]>([]);
+ const [previewRide,setPreviewRide]=useState<GardenState['swingTogether']>();
  const readQueue=useRef(Promise.resolve());
  const refresh=useCallback((parts?:GardenPart[])=>{
   const version=generation.current;
@@ -120,7 +121,7 @@ export default function App(){
    const batch=[...dirty];dirty.clear();void refresh(batch);
   },200);};
   const channel=supabase?.channel('lovegarden-public');
-  const tables={seeds:['seeds','wallet','transactions'],gifts:['gifts','wallet','transactions'],decorations:['decorations'],character_wardrobe:['wardrobe'],game_clock:['clock'],boombox_scene:['boombox'],wishes:['wishes']} as const;
+  const tables={seeds:['seeds','wallet','transactions'],gifts:['gifts','wallet','transactions'],decorations:['decorations'],character_wardrobe:['wardrobe'],game_clock:['clock'],boombox_scene:['boombox'],swing_scene:['swing'],wishes:['wishes']} as const;
   for(const [table,parts] of Object.entries(tables))channel?.on('postgres_changes',{event:'*',schema:'public',table},()=>changed(...parts));
   channel?.on('postgres_changes',{event:'INSERT',schema:'public',table:'inventory'},()=>changed('inventory'));
   channel?.on('postgres_changes',{event:'INSERT',schema:'public',table:'fashion_ownership'},()=>changed('fashion'));
@@ -199,7 +200,10 @@ export default function App(){
  const live=scene?.dedication_id&&scene.expires_at&&Date.parse(scene.expires_at)>now?scene:undefined;
  const hosting=!!song&&(!live||live.dedication_id===song.id);
  const dedicationPlaying=musicPlaying||listening;
- const displayedState=dryRoutinePreview&&state.angryMode?{...state,angryMode:false}:state;
+ const plainState=dryRoutinePreview&&state.angryMode?{...state,angryMode:false}:state;
+ // A swing=1 review link tries "Swing together" on its sample swing, kept only on this page.
+ const displayedState=previewSwing?{...plainState,swingReady:true,swingTogether:previewRide,
+  decorations:[...plainState.decorations,...previewDecorations]}:plainState;
  const gardenState=hosting||live?{...displayedState,boombox:true,sharedBoombox:!!live,musicPlaying:live?.playing??musicPlaying}:displayedState;
  const [recovery,setRecovery]=useState(()=>location.pathname.replace(/\/$/,'')==='/login');
  function closeRecovery(){window.history.replaceState(null,'','/');setRecovery(false);}
@@ -233,7 +237,10 @@ export default function App(){
  <div className="mast-account">{audio.status==='blocked'&&<button className="mast-music" onClick={audio.retry} aria-label="Play garden music" title="Play garden music"><Icon name="music" size={17}/><span>Play music</span></button>}{state.role==='CARETAKER'&&<button className="mast-points" aria-label={`${state.balance} LovePoints`} onClick={()=>{setCollectionTab('points');setPanel('collection');}}><Icon name="heart" size={15}/>{state.balance}<small>LP</small></button>}
  <button disabled={readOnly} className="mast-avatar" onClick={()=>setPanel(signedIn?'tools':'login')} aria-label={person?`${person==='labib'?'Labib':'Mehezad'}: account and garden tools`:readOnly?'Read-only preview':'Sign in'}>{person&&<span className="mast-name">{person==='labib'?'Labib':'Mehezad'}</span>}<span className="avatar">{person?<Avatar person={person} fashion={state.fashion}/>:<Icon name="user" size={18}/>}</span></button></div></header>
  <nav className="rail" aria-label="Main navigation">{sections.map(([id,label,icon])=>{const current=id==='garden'?!panel||!['store','collection'].includes(panel):id===panel;return <button key={id} aria-current={current?'page':undefined} onClick={()=>setPanel(id==='garden'?null:id)}><Icon name={icon} size={19}/><span>{label}</span></button>;})}</nav>
- <main id="garden" className="stage"><Garden onWish={async wish=>{if(previewWish){setPreviewWishes(w=>[...w,{id:crypto.randomUUID(),wished_by:'GARDENER',wish,made_at:new Date().toISOString()}]);return;}await makeWish(wish);await refresh(['wishes']);}} chime={chime} state={gardenState} now={now} onSpot={plant} onSeed={onSeed} onGift={g=>void reveal(g.id,'gift',giftNames[g.kind],g.created_at,null,g.claimed_at)} hidingGift={hidingGift} onHideAt={point=>{setHidingGift(false);setCompose({mode:'gift',spot:-1,point});}} onCancelHide={()=>setHidingGift(false)} placing={placing} onCancelPlacement={()=>setPlacing(null)} onMove={setPlacing} placingBusy={busy} onPlace={(point,facing)=>{if(placing&&!busy)void act(async()=>{await rpc('place_decoration_at',{p_inventory:placing,p_u:point.u,p_v:point.v,p_facing:facing});setPlacing(null);},state.decorations.some(d=>d.inventory_id===placing)?'Decoration moved.':'Decoration placed.',['decorations']);}}/>
+ <main id="garden" className="stage"><Garden onSwing={async decoration=>{
+  if(previewSwing){setPreviewRide({decoration,at:now+1500});return;}
+  try{await swingTogether(decoration);chime();await refresh(['swing']);}catch(e){setToast(errorMessage(e));}
+ }} onWish={async wish=>{if(previewWish){setPreviewWishes(w=>[...w,{id:crypto.randomUUID(),wished_by:'GARDENER',wish,made_at:new Date().toISOString()}]);return;}await makeWish(wish);await refresh(['wishes']);}} chime={chime} state={gardenState} now={now} onSpot={plant} onSeed={onSeed} onGift={g=>void reveal(g.id,'gift',giftNames[g.kind],g.created_at,null,g.claimed_at)} hidingGift={hidingGift} onHideAt={point=>{setHidingGift(false);setCompose({mode:'gift',spot:-1,point});}} onCancelHide={()=>setHidingGift(false)} placing={placing} onCancelPlacement={()=>setPlacing(null)} onMove={setPlacing} placingBusy={busy} onPlace={(point,facing)=>{if(placing&&!busy)void act(async()=>{await rpc('place_decoration_at',{p_inventory:placing,p_u:point.u,p_v:point.v,p_facing:facing});setPlacing(null);},state.decorations.some(d=>d.inventory_id===placing)?'Decoration moved.':'Decoration placed.',['decorations']);}}/>
  <button className="hud hud-clock" onClick={()=>setPanel('help')} title="One garden day lasts 20 real minutes"><Icon name={gardenState.angryMode?'rain':displayDay?'sun':'moon'} size={15}/><span>{previewLight?(displayDay?'Daylight':'Moonlight'):cycle.label}<small>{dryRoutinePreview?'Clear-weather preview':previewLight?'Lighting preview':(cycle.day?'Sunset':'Sunrise')+' in '+timed}</small></span></button>
  <div className="hud-actions"><button className={'hud-icon tools'+(audio.status==='playing'?' playing':'')} aria-label="Garden tools" title="Garden tools" onClick={()=>setPanel('tools')}><MenuGlyph/></button></div>
  {!placing&&!hidingGift&&<section className="hud hud-card" aria-label="Garden actions"><div className="hud-card-head">{status.flower&&<span className="hud-status-art"><svg viewBox="-45 -105 90 120" aria-hidden="true"><Flower type={status.flower}/></svg></span>}

@@ -45,7 +45,8 @@ test('a shared swing visit walks both characters to their seats without jumps',(
  const history=run(new CharacterDirector(),state,epoch+196_000,40);
  const seated=history.find(pair=>pair.every(p=>p.pose==='sit'));
  assert.ok(seated);
- assert.ok(seated.every(p=>Math.abs(p.x-decorSlots[10].x)<12&&Math.abs(p.y-decorSlots[10].y)<8));
+ // On the swing itself: its seat hangs a little in front of the frame's anchor.
+ assert.ok(seated.every(p=>p.swing?.key==='decor-swing'&&Math.abs(p.x-decorSlots[10].x)<14&&Math.abs(p.y-decorSlots[10].y)<8));
  for(let i=1;i<history.length;i++)for(let n=0;n<2;n++){
   const a=history[i-1][n],b=history[i][n];
   assert.ok(Math.hypot(b.x-a.x,b.y-a.y)<3.5);

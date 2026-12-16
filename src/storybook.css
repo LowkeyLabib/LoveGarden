@@ -272,3 +272,11 @@ label{font-size:14px}
 /* The song-waiting notice sits just below any ordinary toast. */
 .toast.dedication-recovery{top:calc(var(--mast,56px) + 124px);bottom:auto}
 @media(max-width:760px){.toast.dedication-recovery{top:calc(146px + env(safe-area-inset-top))}}
+/* "Swing together": a small button that floats just above the tapped garden swing. */
+.swing-prompt{position:absolute;z-index:4;transform:translate(-50%,-100%);display:flex;gap:6px;align-items:center;padding:5px;border-radius:16px;background:var(--sb-paper);border:1px solid var(--sb-edge);box-shadow:0 3px 0 var(--sb-ledge),0 6px 14px #2e3b2a33;animation:swing-prompt .22s ease-out}
+.swing-prompt .hud-primary{min-height:38px;padding:0 14px;font-family:var(--sb-body);font-size:14px}
+.swing-prompt-move{min-height:38px;padding:0 12px;border:1px solid #E0D4B4;border-radius:12px;background:var(--sb-paper-hi);color:var(--sb-ink);font:700 13px var(--sb-body);box-shadow:0 2px 0 #D6C79F;cursor:pointer}
+.swing-prompt::after{content:'';position:absolute;left:50%;bottom:-7px;width:12px;height:12px;background:var(--sb-paper);border:solid var(--sb-edge);border-width:0 1px 1px 0;box-shadow:2px 2px 0 var(--sb-ledge);transform:translateX(-50%) rotate(45deg)}
+/* Only a small rise in: the button never depends on an animation finishing to be seen. */
+@keyframes swing-prompt{from{translate:0 6px}to{translate:0 0}}
+@media(prefers-reduced-motion:reduce){.swing-prompt{animation:none}}

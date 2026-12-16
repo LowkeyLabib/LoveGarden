@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import atlas from '../garden/objects.json';
 import {catHouseArt,catHouseUrl,ferrisWheelArt,objectsUrl,rainbowUrl} from '../garden/gardenArt';
+import {swingFrame,swingSheet} from '../garden/swing';
 import {songbirdArt} from './gardenMotion';
 import type {TouchTargets,WorldView} from './PhaserGarden';
 import {fencePosts,gardenBounds,iso,scenery,spots} from '../garden/world';
@@ -50,6 +51,7 @@ export class GardenScene extends Phaser.Scene {
   const wheel={frameWidth:ferrisWheelArt.w,frameHeight:ferrisWheelArt.h};
   this.load.spritesheet('ferris-wheel',ferrisWheelArt.url,wheel);
   this.load.spritesheet('ferris-wheel-lights',ferrisWheelArt.lightsUrl,wheel);
+  this.load.spritesheet('garden-swing',swingSheet.url,{frameWidth:swingSheet.w,frameHeight:swingSheet.h});
   this.load.image('rainbow',rainbowUrl);
   this.load.spritesheet('songbird',songbirdArt.url,{frameWidth:songbirdArt.w,frameHeight:songbirdArt.h});
  }
@@ -106,7 +108,8 @@ export class GardenScene extends Phaser.Scene {
  sync(state:GardenState,now:number){
   if(!this.atmosphere)return;
   if(previewMood)state={...state,angryMode:previewMood==='rain',rainbowMode:previewMood==='rainbow'};
-  if(previewDecorations.length)state={...state,decorations:[...state.decorations,...previewDecorations]};
+  if(previewDecorations.length&&!state.decorations.some(d=>d.inventory_id===previewDecorations[0].inventory_id))
+   state={...state,decorations:[...state.decorations,...previewDecorations]};
   if(previewFashion)state={...state,fashion:previewFashion};
   if(previewBoombox){
    this.boomboxFrom??=now;
@@ -121,7 +124,7 @@ export class GardenScene extends Phaser.Scene {
   const keep=new Set<string>();
   for(const p of worldObjects(state,now)){
    // Decorations with art of their own, outside the shared atlas.
-   const own=p.name==='cat-house'?catHouseArt:p.name==='ferris-wheel'?ferrisWheelArt:undefined;
+   const own=p.name==='cat-house'?catHouseArt:p.name==='ferris-wheel'?ferrisWheelArt:p.name==='garden-swing'?swingSheet:undefined;
    if(!own&&!Object.hasOwn(atlas.frames,p.name))continue;
    keep.add(p.key);
    let image=this.placed.get(p.key);
@@ -129,8 +132,8 @@ export class GardenScene extends Phaser.Scene {
     this.removePlaced(p.key,image);image=undefined;
    }
    if(!image){
-    image=own?this.add.image(p.x,p.y,p.name,own===ferrisWheelArt?0:undefined)
-     .setOrigin(own.anchorX/own.w,own.anchorY/own.h).setDepth(p.depth):
+    image=own?this.add.image(p.x,p.y,p.name,own===ferrisWheelArt?0:own===swingSheet?swingFrame(0):undefined)
+     .setOrigin(own.anchorX/own.w,own.anchorY/own.h).setScale(own.scale).setDepth(p.depth):
      sceneryProp(this,p.name,p.x,p.y,p.depth,p.facing)??this.sprite(p.name as FrameName,p.x,p.y,p.depth);
     image.setName(p.name).setData({worldX:p.x,worldY:p.y,facing:p.facing??0});
     this.placed.set(p.key,image);

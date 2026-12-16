@@ -9,12 +9,13 @@ import {isActiveFlower,flowerExpiresAt} from '../lib/flowers.ts';
 import {CastReviewSpace} from './castReviewSpace.ts';
 import {benchDirection,benchLane,benchSites,bodyOffset,walkFacing,type BenchSite} from './positions.ts';
 import {benchScoot,DedicationMoves,PassingWave} from './gardenTouches.ts';
+import {swingApproach,swingSeat,swingTogether,swingTogetherMs} from './swing.ts';
 export type Person='labib'|'mehezad';
 export type Pose='idle'|'walk'|'sit'|'plant'|'water'|'sad'|'smoke';
 export type Direction='se'|'sw'|'ne'|'nw';
 export type Point={u:number;v:number};
 export type Gesture='lookout'|'light'|'smoking'|'surprised'|'hurry'|'scold'|'bonk'|'snatch'|'throw'|'embarrassed';
-export type CharacterPose={person:Person;pose:Pose;direction:Direction;frame:number;x:number;y:number;depth:number;hearts:boolean;gesture?:Gesture;gestureTime?:number;boombox?:boolean;away?:boolean;door?:number;idleHeart?:boolean;moment?:MomentPose;catPose?:HumanCatPose;bench?:BenchSite;standing?:number;smokeHeld?:boolean;smokeContact?:{elapsed:number;flip:boolean};touch?:{pose:'shoe-tap'|'speaker-tilt'|'passing-wave';frame:number}};
+export type CharacterPose={person:Person;pose:Pose;direction:Direction;frame:number;x:number;y:number;depth:number;hearts:boolean;gesture?:Gesture;gestureTime?:number;boombox?:boolean;away?:boolean;door?:number;idleHeart?:boolean;moment?:MomentPose;catPose?:HumanCatPose;bench?:BenchSite;swing?:BenchSite;swingUntil?:number;standing?:number;smokeHeld?:boolean;smokeContact?:{elapsed:number;flip:boolean};touch?:{pose:'shoe-tap'|'speaker-tilt'|'passing-wave';frame:number}};
 type Job={key:string;seedId:string;kind:'plant'|'water';spot:number;time:number};
 type Actor={person:Person;point:Point;direction:Direction;pose:Pose;route:Point[];goal:string;queue:Job[];job:Job|null;holdUntil:number;blocked:boolean;retryAt:number;seat?:BenchSite;standUntil?:number};
 type Activity={target:Point;goal:string;rest?:Pose;seat?:Point;bench?:BenchSite;speed?:number};
@@ -306,7 +307,7 @@ export class CharacterDirector{
   }
   for(const actor of this.actors){
    const pose=poses.find(p=>p.person===actor.person);
-   if(pose){actor.point=inverse(pose.x,pose.y);actor.direction=pose.direction;actor.seat=pose.bench;actor.pose=pose.pose;}
+   if(pose){actor.point=inverse(pose.x,pose.y);actor.direction=pose.direction;actor.seat=pose.bench??pose.swing;actor.pose=pose.pose;}
   }
   this.resetTrail();
  }
@@ -601,10 +602,14 @@ export class CharacterDirector{
    }
   }
   const cycle=Math.floor((now-state.epoch)/cycleMs),phase=((now-state.epoch)%cycleMs+cycleMs)%cycleMs/1000;
+  // One of them asked to swing together: both go and ride that swing for a while.
+  const together=this.storm?undefined:swingTogether(state,now);
   // Alternate special visits with the original routine, and rotate through the available venues.
-  const visiting=phase>=76&&cycle>0&&cycle%2!==0&&!this.storm;
+  const visiting=!!together||phase>=76&&cycle>0&&cycle%2!==0&&!this.storm;
   const venues=visiting?state.decorations.filter(d=>socialKinds.has(d.catalog_id)&&decorationPoint(d)).sort((a,b)=>a.slot-b.slot):[];
-  const venue=visiting?venues[Math.floor(cycle/2)%(venues.length+1)]:undefined;
+  const venue=together?.swing??(visiting?venues[Math.floor(cycle/2)%(venues.length+1)]:undefined);
+  // When the visit ends: they slow the swing down before then.
+  const visitEnds=together?together.at+swingTogetherMs:state.epoch+(cycle+1)*cycleMs;
   const social=visiting||phase>=80;
   const a=this.labib,b=this.mehezad;
   const visible=this.actors;
@@ -700,8 +705,9 @@ export class CharacterDirector{
    }
   }
   this.updateSmoking(now,cycle,phase,this.storm||social||!!a.job||!!b.job);
+  if(together&&this.scene?.kind==='embarrassed')this.scene=null;
   const scene=this.scene;
-  const busy=this.storm||!!scene||!!a.job||!!b.job;
+  const busy=this.storm||!!together||!!scene||!!a.job||!!b.job;
   const wasActive=this.moments.active;
   if(busy&&wasActive)this.moments.cancel(now);
   const shared=busy?null:this.moments.step(now,seconds,!clockState(now,state.epoch).day&&!state.rainbowMode,
@@ -736,10 +742,17 @@ export class CharacterDirector{
    const labib=character===a,offset=labib?-.5:.5;
    if(visiting){
     const kind=venue?.catalog_id,bay=venue?decorationPoint(venue):null;
-    const seat=bay&&(kind==='garden-swing'||kind==='picnic-spot')?inverse(bay.x+offset*18,bay.y+(kind==='garden-swing'?4:5)):undefined;
+    const goal=together?`swing-${together.at}`:`visit-${cycle}-${venue?.slot??'main-pond'}`;
+    if(bay&&kind==='garden-swing'){
+     // Up to the open front of the swing, then onto their half of the seat.
+     const site={x:bay.x,y:bay.y,key:'decor-'+venue!.inventory_id,facing:0,swing:true};
+     const seat=swingSeat[character.person],approach=swingApproach[character.person];
+     return {target:{u:bay.u+approach.u,v:bay.v+approach.v},seat:{u:bay.u+seat.u,v:bay.v+seat.v},bench:site,goal,rest:'sit'};
+    }
+    const seat=bay&&kind==='picnic-spot'?inverse(bay.x+offset*18,bay.y+5):undefined;
     const target=bay?(seat?inverse(bay.x+offset*24,bay.y+24):
      {u:bay.u+offset,v:bay.v+decorationRadius(kind!)+.5}):{u:-2+offset,v:15.8};
-    return {target,seat,goal:`visit-${cycle}-${venue?.slot??'main-pond'}`,rest:seat?'sit':'idle'};
+    return {target,seat,goal,rest:seat?'sit':'idle'};
    }
    if(this.benchSite)return {target:benchLane(this.benchSite,character.person,12),seat:benchLane(this.benchSite,character.person),
     bench:this.benchSite,goal:`bench-${cycle}`,rest:'sit'};
@@ -801,12 +814,13 @@ export class CharacterDirector{
   const idleHeart=!this.storm&&!scene&&!a.job&&!b.job&&a.pose==='idle'&&b.pose==='idle'&&
    distance(a.point,b.point)<34&&now-this.stoppedAt>600&&now-this.stoppedAt<1850&&Math.floor(phase/13)%3===2;
   return visible.map((character,index)=>{
-   const bench=character.pose==='sit'&&character.goal.startsWith('bench-');
+   const swing=character.pose==='sit'&&character.seat?.swing?character.seat:undefined;
+   const bench=!swing&&character.pose==='sit'&&character.goal.startsWith('bench-');
    const p=bench&&!this.storm?this.benchPosition(character,character===a?b:a):iso(character.point.u,character.point.v);
    const frame=character.pose==='smoke'?Math.floor(now/700)%4:character.pose==='walk'?Math.floor(now/150)%4:
     character.pose==='plant'||character.pose==='water'?Math.floor(now/280)%4:0;
    return {person:character.person,pose:character.pose,direction:character.direction,frame,...p,
-    bench:bench?character.seat:undefined,standing:character.standUntil===undefined?undefined:Math.max(0,(character.standUntil-now)/570),depth:bench?this.bench.y+1+index*.1:p.y,hearts:state.rainbowMode&&!this.storm,
+    bench:bench?character.seat:undefined,swing,swingUntil:swing?visitEnds:undefined,standing:character.standUntil===undefined?undefined:Math.max(0,(character.standUntil-now)/570),depth:bench?this.bench.y+1+index*.1:p.y,hearts:state.rainbowMode&&!this.storm,
     smokeContact:scene?.kind==='caught'&&scene.arrived!==null&&this.precise?{elapsed:now-scene.arrived,flip:!!scene.flip}:undefined,
     ...this.gesture(character.person,now),idleHeart:idleHeart&&index===0};
   });

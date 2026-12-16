@@ -1,6 +1,7 @@
 import atlas from './objects.json';
 import propsAtlas from '../garden-preview/art/props.json';
 import propsUrl from '../garden-preview/art/props.png?url';
+import {swingAngles,swingFrame,swingSheet} from './swing';
 
 export const groundUrl='/art/garden/ground.png';
 export const rainbowUrl='/art/garden/rainbow.png';
@@ -44,6 +45,8 @@ export function decorationArt(kind:string,facing=0):DecorationArt|undefined{
  if(kind==='cat-house')return {url:catHouseUrl,sheetWidth:catHouseArt.w,sheetHeight:catHouseArt.h,
   x:0,y:0,...catHouseArt};
  if(kind==='ferris-wheel')return {...ferrisWheelArt,x:0,y:0};
+ if(kind==='garden-swing')return {...swingSheet,sheetWidth:swingSheet.w*swingAngles.count,sheetHeight:swingSheet.h,
+  x:swingSheet.w*swingFrame(0),y:0};
  const standalone=standaloneArt[kind];
  if(standalone)return {sheetWidth:standalone.w,sheetHeight:standalone.h,x:0,y:0,...standalone};
  const prop=propArt[kind];

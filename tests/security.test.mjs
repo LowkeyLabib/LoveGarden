@@ -530,3 +530,34 @@ test('wishes on the shooting star are kept for the two of them only',async()=>{
   await assert.rejects(()=>db.query('select public.make_wish($1)',['hello']),/permission denied/);
  }finally{await db.close();}
 });
+
+test('either of them can start a shared swing ride, which carries on rather than restarting',async()=>{
+ const db=await fixtureDatabase();
+ const swing='20000000-0000-0000-0000-000000000001',fountain='20000000-0000-0000-0000-000000000002';
+ try{
+  await db.exec(`insert into public.inventory(id,user_id,catalog_id) values('${swing}','${caretaker}','garden-swing'),('${fountain}','${caretaker}','fountain');
+   insert into public.decorations(inventory_id,catalog_id,slot) values('${swing}','garden-swing',(select min(id) from public.decoration_slots where capacity>=3)),
+    ('${fountain}','fountain',(select max(id) from public.decoration_slots where capacity>=3));`);
+  const scene=async()=>(await db.query('select decoration,started_at from public.swing_scene')).rows;
+  const ride=async(id)=>(await db.query('select public.swing_together($1) as at',[id])).rows[0].at;
+  await fixtureRole(db,null,'anon');
+  assert.deepEqual(await scene(),[{decoration:null,started_at:null}]);
+  await assert.rejects(()=>ride(swing),/permission denied/);
+  await fixtureRole(db,stranger);
+  await assert.rejects(()=>ride(swing),/Only Labib and Mehezad/);
+  await assert.rejects(()=>db.query("update public.swing_scene set started_at=now()"),/permission denied/);
+  await fixtureRole(db,gardener);
+  await assert.rejects(()=>ride(fountain),/not in the garden/);
+  const before=Date.now();
+  const first=await ride(swing);
+  assert.ok(first.getTime()>=before+1000&&first.getTime()<before+5000);
+  await fixtureRole(db,caretaker);
+  assert.equal((await ride(swing)).getTime(),first.getTime());
+  await fixtureRole(db,null,'anon');
+  assert.deepEqual(await scene(),[{decoration:swing,started_at:first}]);
+  await db.exec('reset role');
+  await db.exec(`update public.swing_scene set started_at=now()-interval '1 minute'`);
+  await fixtureRole(db,caretaker);
+  assert.ok((await ride(swing)).getTime()>first.getTime());
+ }finally{await db.close();}
+});

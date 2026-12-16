@@ -7,6 +7,7 @@ import {groundPoint,iso} from '../garden/world';
 import {cottageDoor} from '../garden/characters';
 import type {TouchTargets} from './PhaserGarden';
 import {Wardrobe,catClip,clipFor,drawCast,drawCastSmoke,drawCycle,walkStride} from './liveArt';
+import {swingAngle,swingAngles,swingFrame,swingSettleMs,swingSlowMs,type SwingRide} from '../garden/swing';
 const cottageAnchor=iso(15,2),doorScreen=iso(cottageDoor.u,cottageDoor.v);
 
 type Image=Phaser.GameObjects.Image;
@@ -22,6 +23,10 @@ export class PhaserCouple {
  private timeline=new CharacterTimeline(true);
  private bodies:Record<CastActor,Image>;
  private benchArt:Image;
+ private swingArt:Image;
+ /** The swing the two of them are on: since when, and the ride left on its art for the empty seat. */
+ private riding?:{key:string;since:number;ride:SwingRide};
+ private hiddenSwing?:Image;
  private petal:Image;
  private effects:Phaser.GameObjects.Graphics;
  private doorway:Phaser.GameObjects.Graphics;
@@ -47,6 +52,7 @@ export class PhaserCouple {
   const image=()=>scene.add.image(0,0,'__DEFAULT').setVisible(false);
   this.bodies={labib:image(),mehezad:image(),shontu:image(),kitten:image(),pair:image()};
   this.benchArt=image();
+  this.swingArt=image();
   this.petal=scene.add.image(0,0,'petal').setVisible(false);
   this.effects=scene.add.graphics();
   this.doorway=scene.add.graphics().setDepth(cottageAnchor.y+.4);
@@ -149,11 +155,41 @@ export class PhaserCouple {
   }
   this.stride[person].point=p;
   const idle=wrap(t+(person==='labib'?0:1380),4600);
-  if(p.pose==='sit'){
+  // On the swing they sit together: whoever gets there first waits in front of their half.
+  if(p.pose==='sit'&&!p.swing){
    this.cast(person,'contact-live-ground',person+'-'+dir,idle>4360?1:idle>2150?.5:0,p,p.depth);
    return;
   }
   this.cast(person,person,'idle-'+dir,reduced?0:idle>4350?1:idle>2200?.5:0,p,p.depth);
+ }
+
+ /** Both of them on the garden swing, baked onto its seat, so they ride it without a gap. They sit
+  * down onto it at rest, swing up, slow down before the end of their visit, and get up at rest. */
+ private drawSwing(riders:CharacterPose[],now:number,reduced:boolean,adults:Set<Person>){
+  const site=riders[0]?.swing;
+  const together=riders.length===2&&!!site&&riders[1].swing?.key===site.key;
+  const riding=this.riding;
+  if(riding&&(!together||riding.key!==site!.key)){
+   // Off the swing, planned or not: the empty seat carries on from here and slows down.
+   this.getBench(riding.key)?.setData('ride',{...riding.ride,until:Math.min(riding.ride.until,now)});
+   this.riding=undefined;
+  }
+  if(!together||!site)return;
+  const image=this.getBench(site.key);
+  const since=this.riding?.since??now;
+  const standing=riders.some(p=>p.standing!==undefined)?Math.min(...riders.map(p=>p.standing??1)):undefined;
+  const planned=Math.min(...riders.map(p=>p.swingUntil??Infinity))-swingSlowMs;
+  // Getting up sooner than planned (a flower to see to): the seat slows down from there.
+  const ride={from:since+swingSettleMs,until:standing===undefined?planned:Math.min(planned,this.riding?.ride.until??now,now)};
+  this.riding={key:site.key,since,ride};
+  image?.setData('ride',ride);
+  const settle=standing??(reduced?1:unit(now-since,swingSettleMs));
+  const clip=settle<1||standing!==undefined?'settle':'ride';
+  const progress=clip==='settle'?settle:swingFrame(swingAngle(now,ride,reduced))/(swingAngles.count-1);
+  if(!drawCast(this.swingArt,this.wardrobe,'contact-live-swing',clip,progress,site,(image?.depth??site.y)+.01))return;
+  image?.setVisible(false);
+  this.hiddenSwing=image;
+  for(const p of riders)adults.delete(p.person);
  }
 
  private catPoint(cat:'shontu'|'kitten',at:Point,reduced:boolean){
@@ -183,8 +219,11 @@ export class PhaserCouple {
   this.carry.clear();
   Object.values(this.bodies).forEach(image=>image.setVisible(false));
   this.benchArt.setVisible(false);
+  this.swingArt.setVisible(false);
   this.hiddenBench?.setVisible(true);
   this.hiddenBench=undefined;
+  this.hiddenSwing?.setVisible(true);
+  this.hiddenSwing=undefined;
   this.smoke.clear();
   this.effects.clear();
   const cat=this.timeline.cat(now,reduced),kitten=this.timeline.kitten(now,reduced);
@@ -248,6 +287,7 @@ export class PhaserCouple {
    }
   }
 
+  this.drawSwing(poses.filter(p=>p.swing&&adults.has(p.person)),now,reduced,adults);
   const seated=poses.filter(p=>p.bench&&adults.has(p.person));
   for(const person of people){
    const site=seated.find(p=>p.person===person)?.bench;

@@ -33,3 +33,5 @@ export const previewFashion:GardenState['fashion']|undefined=worn.length?{
 } as unknown as GardenState['fashion']:undefined;
 /** Review links can call the shooting star at once and make a wish on it, without keeping the wish: wish=1. */
 export const previewWish=readOnly&&params.get('wish')==='1';
+/** Review links can try "Swing together" on a sample swing without saving anything: swing=1. */
+export const previewSwing=readOnly&&params.get('swing')==='1';

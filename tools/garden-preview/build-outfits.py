@@ -167,7 +167,7 @@ def bake_layer(person, outfit, layer, workers, groups=None):
             if groups and group not in groups:
                 continue
             frames = list(pool.map(contact_frame, tasks, chunksize=2))
-            img = contact['CAST']['sheet']([Image.fromarray(f) for f in frames], contact['FRAME'], cols=16)
+            img = contact['CAST']['sheet']([Image.fromarray(f) for f in frames], contact['frame_for'](tasks[0][0]), cols=16)
             if save(img, folder / f'contact-{group}.png'):
                 made.append('contact-' + group)
             print(f'  {folder.name}/contact-{group}: {len(frames)} frames', flush=True)

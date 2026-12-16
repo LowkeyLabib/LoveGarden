@@ -17,7 +17,8 @@ export function walkFacing(current:Direction,from:Ground,to:Ground):Direction{
  return off<=58?current:screenFacing(from,to);
 }
 export const humanScale=.82;
-export type BenchSite=XY&{key:string;facing:number};
+/** A seat for the two of them: a bench, or the garden swing (swing: true), keyed like its placed art. */
+export type BenchSite=XY&{key:string;facing:number;swing?:boolean};
 
 export function benchSites(decorations:readonly Decoration[]):BenchSite[]{
  const placed=decorations.flatMap(d=>{

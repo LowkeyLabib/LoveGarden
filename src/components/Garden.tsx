@@ -7,7 +7,8 @@ import type { GardenState, Seed, Gift } from '../lib/types';
 import { growth, clockState } from '../lib/clock.mjs';
 import {isActiveFlower,departingFlowers,FLOWER_FADE_MS} from '../lib/flowers';
 import PhaserGarden,{type TouchPoint,type TouchTargets,type ViewBridge} from '../migration/PhaserGarden';
-import {castReview,environmentReview,previewLight} from '../migration/preview';
+import {castReview,environmentReview,previewLight,previewSwing} from '../migration/preview';
+import {swingPromptMs,swingSheet,swingTogether} from '../garden/swing';
 import { Icon } from './Art';
 import { PixelSprite } from '../garden/PixelSprite';
 import { DecorationSprite } from '../garden/DecorationSprite';
@@ -19,7 +20,7 @@ import { iso, spots, giftPoint, giftRadius, scenery, fencePosts, gardenBounds, a
 import {placementBlocker,type Placeable,type PlacementPoint} from '../garden/decorationPlacement';
 export { spots, hidingPlaces, decorSlots } from '../garden/world';
 
-type Props={onWish?:(wish:string)=>Promise<unknown>;onCancelPlacement?:()=>void;chime:()=>void;homeView?:Camera;state:GardenState;now:number;onSpot:(n:number)=>void;onSeed:(s:Seed)=>void;onGift:(g:Gift)=>void;onPlace:(point:PlacementPoint,facing:number)=>void;hidingGift?:boolean;onHideAt?:(point:PlacementPoint)=>void;onCancelHide?:()=>void;placingBusy?:boolean;onMove:(id:string)=>void;placing:string|null};
+type Props={onSwing?:(decoration:string)=>Promise<unknown>;onWish?:(wish:string)=>Promise<unknown>;onCancelPlacement?:()=>void;chime:()=>void;homeView?:Camera;state:GardenState;now:number;onSpot:(n:number)=>void;onSeed:(s:Seed)=>void;onGift:(g:Gift)=>void;onPlace:(point:PlacementPoint,facing:number)=>void;hidingGift?:boolean;onHideAt?:(point:PlacementPoint)=>void;onCancelHide?:()=>void;placingBusy?:boolean;onMove:(id:string)=>void;placing:string|null};
 type Effect={id:string;x:number;y:number;kind:'water'|'bloom'|'gift'};
 const diamond='0,-15 29,0 0,15 -29,0';
 const cameraHintKey='lovegarden.camera-hint-dismissed';
@@ -34,7 +35,7 @@ function positionTouch(target:SVGGElement|null,point:TouchPoint|undefined,zoom=1
  hit.setAttribute('x',String(-radius));hit.setAttribute('y',String(-radius));
  hit.setAttribute('width',String(radius*2));hit.setAttribute('height',String(radius*2));
 }
-export default function Garden({onWish,chime,homeView,state,now,onSpot,onSeed,onGift,onPlace,onMove,onCancelPlacement,placing,placingBusy,hidingGift=false,onHideAt,onCancelHide}:Props){
+export default function Garden({onSwing,onWish,chime,homeView,state,now,onSpot,onSeed,onGift,onPlace,onMove,onCancelPlacement,placing,placingBusy,hidingGift=false,onHideAt,onCancelHide}:Props){
  // If the engine fails to load, try once more; after that the garden area stays empty.
  const [engineFailures,setEngineFailures]=useState(0);
  const onEngineError=useCallback(()=>setEngineFailures(n=>n+1),[]);
@@ -42,9 +43,27 @@ export default function Garden({onWish,chime,homeView,state,now,onSpot,onSeed,on
  const shontuTarget=useRef<SVGGElement>(null),boomboxTarget=useRef<SVGGElement>(null);
  const lastTargets=useRef<TouchTargets>({});
  const boxPlaying=state.role==='CARETAKER'&&state.boombox&&state.musicPlaying;
+ // "Swing together": tapping the garden swing offers a small button just above it for a few seconds.
+ const swingPrompt=useRef<HTMLDivElement>(null);
+ const placeSwingPrompt=useRef(()=>{});
+ const [swingAsk,setSwingAsk]=useState<{decoration:string;x:number;y:number}|null>(null);
+ const [swingBusy,setSwingBusy]=useState(false);
+ placeSwingPrompt.current=()=>{
+  const el=swingPrompt.current,view=bridge.view;
+  if(!el||!swingAsk||!view)return;
+  el.style.left=(swingAsk.x-view.x)*view.zoom+view.width/2+'px';
+  el.style.top=(swingAsk.y-view.y)*view.zoom+view.height/2+'px';
+ };
+ useLayoutEffect(()=>placeSwingPrompt.current(),[swingAsk]);
+ useEffect(()=>{
+  if(!swingAsk||swingBusy)return;
+  const timeout=window.setTimeout(()=>setSwingAsk(null),swingPromptMs);
+  return ()=>window.clearTimeout(timeout);
+ },[swingAsk,swingBusy]);
  useLayoutEffect(()=>{
   bridge.paintTouches=({shontu,boombox})=>{
    lastTargets.current={shontu,boombox};
+   placeSwingPrompt.current();
    positionTouch(shontuTarget.current,shontu,bridge.view?.zoom);
    positionTouch(boomboxTarget.current,boombox,bridge.view?.zoom);
   };
@@ -123,6 +142,21 @@ export default function Garden({onWish,chime,homeView,state,now,onSpot,onSeed,on
  }
  const [inspectedId,setInspectedId]=useState<string|null>(null);
  const owned=new Set(state.role==='CARETAKER'?state.inventory.map(item=>item.id):[]);
+ const swingPlayers=(state.role==='GARDENER'||state.role==='CARETAKER'||previewSwing)&&!!state.swingReady&&!!onSwing
+  &&!state.angryMode&&!state.noDataMode&&!environmentReview;
+ const swings=swingPlayers?state.decorations.filter(d=>d.catalog_id==='garden-swing'&&decorationPoint(d)):[];
+ const swinging=swingTogether(state,now);
+ const askedSwing=swingAsk&&swings.find(d=>d.inventory_id===swingAsk.decoration);
+ const askSwing=(d:GardenState['decorations'][number])=>{
+  const p=decorationPoint(d)!;
+  setSwingAsk(old=>old?.decoration===d.inventory_id?null:{decoration:d.inventory_id,x:p.x,y:p.y-swingSheet.anchorY*swingSheet.scale-4});
+ };
+ async function startSwing(){
+  if(!askedSwing||swingBusy||!onSwing)return;
+  setSwingBusy(true);
+  try{await onSwing(askedSwing.inventory_id);setSwingAsk(null);}
+  finally{setSwingBusy(false);}
+ }
  const inspected=state.decorations.find(d=>d.inventory_id===inspectedId&&owned.has(d.inventory_id));
  const waterSpots=useMemo(()=>availablePondSpots(state.decorations),[state.decorations]);
  const activeSeeds=useMemo(()=>new Map(state.seeds.filter(seed=>isActiveFlower(seed,now)).map(seed=>[seed.spot,seed])),[state.seeds,now]);
@@ -174,11 +208,12 @@ export default function Garden({onWish,chime,homeView,state,now,onSpot,onSeed,on
    {!environmentReview&&!state.angryMode&&<g ref={shontuTarget} visibility="hidden" {...objectProps('Peek at sleeping Shontu',()=>bridge.scene?.peekAtShontu())}><rect className="garden-touch-hit" rx="8"/></g>}
    {!environmentReview&&boxPlaying&&<g ref={boomboxTarget} visibility="hidden" {...objectProps('Show the playing song title',()=>window.dispatchEvent(new Event('boombox-show-title')))}><rect className="garden-touch-hit" rx="8"/></g>}
   </>}
-  {!choosing&&state.decorations.filter(d=>owned.has(d.inventory_id)&&decorationPoint(d)).sort((a,b)=>decorationPoint(a)!.y-decorationPoint(b)!.y).map(d=>{
+  {!choosing&&state.decorations.filter(d=>(owned.has(d.inventory_id)||swings.includes(d))&&decorationPoint(d)).sort((a,b)=>decorationPoint(a)!.y-decorationPoint(b)!.y).map(d=>{
    const p=decorationPoint(d)!,a=decorationArt(d.catalog_id,d.facing),f=a&&{anchorX:a.anchorX*a.scale,anchorY:a.anchorY*a.scale,w:a.w*a.scale,h:a.h*a.scale};
    if(!p||!f)return null;
    const name=state.catalog.find(c=>c.id===d.catalog_id)?.name??d.catalog_id;
-   return <g key={d.inventory_id} transform={`translate(${p.x} ${p.y})`} {...objectProps(`Manage ${name}`,()=>setInspectedId(d.inventory_id))}>
+   const swing=swings.includes(d);
+   return <g key={d.inventory_id} transform={`translate(${p.x} ${p.y})`} {...objectProps(swing?`${name}: swing together`:`Manage ${name}`,()=>swing?askSwing(d):setInspectedId(d.inventory_id))}>
     <rect className="decoration-hit" x={-f.anchorX+2} y={-f.anchorY+2} width={f.w-4} height={f.h-4} rx={5}/>
     <title>{name}</title></g>;
   })}
@@ -202,6 +237,11 @@ export default function Garden({onWish,chime,homeView,state,now,onSpot,onSeed,on
   <g pointerEvents="none">{effects.map((effect,i)=><g key={`${effect.id}-${i}`} transform={`translate(${effect.x} ${effect.y-20})`}><g className="world-feedback">{[-12,-5,2,9,16].map((x,n)=><rect key={x} x={x} y={-n%3*5} width="3" height={effect.kind==='water'?6:3} fill={effect.kind==='water'?'#b9f2f2':'#ffe6a0'}/>)}<text textAnchor="middle" y="-18">{effect.kind==='water'?'Watered':effect.kind==='bloom'?'In bloom!':'Discovered!'}</text></g></g>)}</g>
  </>
  </svg>
+ {askedSwing&&!choosing&&<div ref={swingPrompt} className="swing-prompt" role="group" aria-label="Garden swing">
+  <button className="hud-primary" onClick={()=>void startSwing()} disabled={swingBusy||!!swinging}>
+   {swinging?'Swinging…':swingBusy?'Calling…':'Swing together'}</button>
+  {owned.has(askedSwing.inventory_id)&&<button className="swing-prompt-move" onClick={()=>{setSwingAsk(null);setInspectedId(askedSwing.inventory_id);}}>Move</button>}
+ </div>}
  {awake&&(previewLight?previewLight==='night':!cycle.day)&&!state.angryMode&&!state.rainbowMode&&!state.noDataMode&&<WishStar key={state.role} bridge={bridge} player={state.role==="GARDENER"||state.role==="CARETAKER"} chime={chime} onWish={onWish}/>}
  <div className="hud hud-zoom"><button aria-label="Zoom out" title="Zoom out" onClick={()=>camera.current?.zoom(1/1.2)}><Icon name="minus" size={17}/></button><button aria-label="Reset view" title="Reset view" onClick={()=>camera.current?.reset()}><Icon name="reset" size={16}/></button><button aria-label="Zoom in" title="Zoom in" onClick={()=>camera.current?.zoom(1.2)}><Icon name="plus" size={17}/></button></div>
  {castReview&&<CastReviewControls actor={castReview} bridge={bridge}/>}

@@ -30,7 +30,12 @@ async function optionalRows(table:string){
   throw error;
  }
 }
-export type GardenPart='wishes'|'seeds'|'gifts'|'decorations'|'wardrobe'|'clock'|'inventory'|'wallet'|'transactions'|'fashion'|'boombox';
+/** The shared swing ride, if the database has the swing scene yet (swingReady). */
+function swingScene(scene:unknown[]):Pick<GardenState,'swingReady'|'swingTogether'>{
+ const row=scene[0] as {decoration:string|null;started_at:string|null}|undefined;
+ return {swingReady:!!row,swingTogether:row?.decoration&&row.started_at?{decoration:row.decoration,at:Date.parse(row.started_at)}:undefined};
+}
+export type GardenPart='swing'|'wishes'|'seeds'|'gifts'|'decorations'|'wardrobe'|'clock'|'inventory'|'wallet'|'transactions'|'fashion'|'boombox';
 export type ReadScope={history:boolean;ledger:boolean;role:GardenState['role']};
 async function clockFields(){
  const {data,error}=await supabase!.rpc('garden_clock');
@@ -43,6 +48,7 @@ export async function loadChanges(parts:GardenPart[],scope:ReadScope){
  let equipped:GardenState['fashion']['equipped']|undefined;
  if(supabase)await Promise.all(parts.map(async part=>{
   switch(part){
+   case 'swing':Object.assign(updates,swingScene(await optionalRows('swing_scene')));break;
    case 'boombox':updates.boomboxScene=(await optionalRows('boombox_scene'))[0] as BoomboxScene|undefined;break;
    case 'clock':Object.assign(updates,await clockFields());break;
    case 'wardrobe':equipped=await optionalRows('character_wardrobe') as GardenState['fashion']['equipped'];break;
@@ -64,8 +70,8 @@ export async function loadChanges(parts:GardenPart[],scope:ReadScope){
 }
 export async function loadGarden(scope:ReadScope):Promise<GardenState>{
  if(!supabase) return {...emptyGarden,serverTime:Date.now()};
- const [seeds,gifts,decorations,store,variants,equipped,clock,profile,boombox] = await Promise.all([
- rows(scope.history?'seeds':'garden_flowers'),rows(scope.history?'gifts':'garden_gifts'),rows('decorations'),rows('store_catalog'),optionalRows('fashion_variants'),optionalRows('character_wardrobe'),supabase.rpc('garden_clock'),supabase.from('profiles').select('role').maybeSingle(),optionalRows('boombox_scene')
+ const [seeds,gifts,decorations,store,variants,equipped,clock,profile,boombox,swing] = await Promise.all([
+ rows(scope.history?'seeds':'garden_flowers'),rows(scope.history?'gifts':'garden_gifts'),rows('decorations'),rows('store_catalog'),optionalRows('fashion_variants'),optionalRows('character_wardrobe'),supabase.rpc('garden_clock'),supabase.from('profiles').select('role').maybeSingle(),optionalRows('boombox_scene'),optionalRows('swing_scene')
  ]);
  if(clock.error) throw clock.error;
  // Anonymous users have no profile-table privilege; that expected denial is not an app error.
@@ -79,7 +85,7 @@ export async function loadGarden(scope:ReadScope):Promise<GardenState>{
   inventory=i;transactions=t;balance=w.data?.balance??0;
  }
  const decorationsCatalog=(store as Catalog[]).filter(item=>item.category!=='FASHION');
- return {wishes,seeds,gifts,decorations,catalog:decorationsCatalog,inventory,transactions,fashion:{variants:variants as FashionVariant[],equipped:equipped as EquippedFashion[]},balance,role,boomboxScene:boombox[0],angryMode:clock.data.angry_mode===true,rainbowMode:clock.data.rainbow_mode===true,noDataMode:clock.data.no_data_mode===true,epoch:Date.parse(clock.data.epoch),serverTime:Date.parse(clock.data.server_time)} as GardenState;
+ return {wishes,seeds,gifts,decorations,catalog:decorationsCatalog,inventory,transactions,fashion:{variants:variants as FashionVariant[],equipped:equipped as EquippedFashion[]},balance,role,boomboxScene:boombox[0],...swingScene(swing),angryMode:clock.data.angry_mode===true,rainbowMode:clock.data.rainbow_mode===true,noDataMode:clock.data.no_data_mode===true,epoch:Date.parse(clock.data.epoch),serverTime:Date.parse(clock.data.server_time)} as GardenState;
 }
 export async function rpc(name:string,args:Record<string,unknown>){
  if(!navigator.onLine) throw new Error('Reconnect to the internet to tend the garden.');
@@ -131,6 +137,10 @@ export async function openMemory(id:string,kind:'flower'|'gift'):Promise<Content
  return content;
 }
 /** Keep a wish made on the shooting star in the memory book. */
+/** Send both of them to ride this swing together, on every phone. */
+export async function swingTogether(decoration:string){
+ return rpc('swing_together',{p_decoration:decoration});
+}
 export async function makeWish(wish:string){
  return await rpc('make_wish',{p_wish:wish.trim()}) as string;
 }

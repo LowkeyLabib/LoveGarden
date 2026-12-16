@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import {ferrisWheelArt} from '../garden/gardenArt';
+import {swingAngle,swingFrame,type SwingRide} from '../garden/swing';
 
 type Image=Phaser.GameObjects.Image;
 type Graphics=Phaser.GameObjects.Graphics;
@@ -213,5 +214,21 @@ export class FerrisWheel{
   if(this.image.frame.name!==String(frame))this.image.setFrame(frame);
   this.lights.setFrame(frame).setVisible(this.image.visible)
    .setAlpha(night*(.85+Math.sin(t*2.6+this.image.x)*.1));
+ }
+}
+
+/**
+ * The garden swing's seat rocks on its chains: a light rock in the breeze, or a real swing while
+ * the two of them ride it. The couple's drawing (PhaserCouple) leaves the ride on the image's data
+ * as {from, until}, so the empty seat carries on from wherever the ride left it and slows down.
+ * Every frame comes from the shared clock, so both phones show the same swing.
+ */
+export class GardenSwing{
+ constructor(private image:Image){}
+ update(now:number,reduced:boolean){
+  const ride=this.image.getData('ride') as SwingRide|undefined;
+  if(ride&&now>ride.until+20_000)this.image.setData('ride',undefined);
+  const frame=swingFrame(swingAngle(now,ride,reduced));
+  if(this.image.frame.name!==String(frame))this.image.setFrame(frame);
  }
 }

@@ -293,6 +293,42 @@ def bench(scene, name, t, char):
         Rig(char,p).add(scene,name,t)
 
 
+@cache
+def swing_art():
+    import swing
+    PALETTES.update(swing.PALETTE)
+    return swing
+
+
+SWING_CLIPS = ('swing-ride', 'swing-settle')
+
+
+def frame_for(name):
+    if name in SWING_CLIPS:
+        s = swing_art()
+        return dict(w=s.W, h=s.H, ax=s.AX, ay=s.AY)
+    return FRAME
+
+
+def swing_pair(scene, name, t):
+    """Both of them on the garden swing: sitting down onto it at rest (settle), or riding it at
+    one of its baked angles (ride), the seat and everything on it turning about the top beam."""
+    s = swing_art()
+    if name == 'swing-ride':
+        angle, k = s.ANGLES[round(t*(len(s.ANGLES)-1))], 1
+    else:
+        angle, k = 0.0, t
+    s.frame(scene)
+    s.seat(scene, angle)
+    R, offset = s.swing_pose(angle)
+    for c in (L, M):
+        x = (1 if c is L else -1)*s.GAP/2
+        rig = Rig(c, sit(c, k, 0), (0, 0, 0))
+        rig.rotation = R
+        rig.origin = R @ np.array([x, s.RIDER_Y, s.RIDER_LIFT*ramp(k, .45, 1)]) + offset
+        rig.add(scene)
+
+
 def ground_sit(char,t):
     pose=idle(char,t)
     pose['pelvis']=np.array([0,-3,6.5])
@@ -380,13 +416,15 @@ def bake_frame(task):
     elif name.endswith(('-shontu','-kitten')):
         live=bool(actor)
         cat_in(scene,name,t,(L if actor=='labib' else M) if live else None,live)
+    elif name in SWING_CLIPS:
+        swing_pair(scene,name,t)
     elif name=='ground-rest':
         Rig(L if actor=='labib' else M,ground_sit(L if actor=='labib' else M,t)).add(scene)
     elif actor or name.startswith('settle') or name in ('embrace','cuddle','music'):
         bench(scene,name,t,L if actor=='labib' else M)
     else:
         standing(scene,name,t)
-    image = iso.render(scene,**FRAME,theta=theta,palettes=PALETTES,steps=70)
+    image = iso.render(scene,**frame_for(name),theta=theta,palettes=PALETTES,steps=70)
     if smoke_points:
         tip,mouth,strength = smoke_points
         smoke_points = [None if p is None else [round(v,2) for v in iso.project(p,theta)]
@@ -432,6 +470,8 @@ def clips():
     yield 'live-ground', [(f'{actor}-{dir}',('ground-rest',actor,dir,5))
                           for actor in ('labib','mehezad') for dir in people.FACINGS]
     yield 'live-kitten-lift', [(actor,('lift-kitten',actor,'se',13)) for actor in ('labib','mehezad')]
+    yield 'live-swing', [(name.removeprefix('swing-'),(name,'','se',n)) for name,n in
+                         (('swing-ride',len(swing_art().ANGLES)),('swing-settle',7))]
     yield 'live-smoke', [(f'{name}-{dir}',(name,'',dir,n)) for name,n in (('light',11),('smoke',19))
                         for dir in ('sw','nw','ne')]
 
@@ -456,8 +496,9 @@ def main():
             for key,indices in anims.items():
                 if smoke_meta[indices[0]]:
                     anchors[key] = [smoke_meta[i] for i in indices]
-            CAST['sheet'](frames, FRAME, cols=16).save(out/f'contact-{group}.png',optimize=True)
-            metadata[group] = dict(frame=FRAME,anims=anims,smoke=anchors)
+            frame = frame_for(entries[0][1][0])
+            CAST['sheet'](frames, frame, cols=16).save(out/f'contact-{group}.png',optimize=True)
+            metadata[group] = dict(frame=frame,anims=anims,smoke=anchors)
             print(f'{group}: {len(frames)} frames',flush=True)
     metadata_path.write_text(json.dumps(metadata,separators=(',',':'))+'\n',encoding='utf-8')
 
