@@ -29,3 +29,16 @@ test('moving a decoration checks the whole route again, including its space betw
   assert.equal(space.clear({x:next.point.x+x,y:next.point.y+x*.5},.55),true);
  }
 });
+
+test('characters keep clear of a gift wherever it was hidden, and walk there again once it is found',()=>{
+ const space=new CastReviewSpace();
+ space.sync({decorations:[],gifts:[],seeds:[]},0);
+ const spot=[8.25,14.5];
+ assert.equal(space.clear(iso(...spot),.26),true);
+ const hidden={id:'g',kind:'teddy',location:1000,placement_u:spot[0],placement_v:spot[1],created_at:'',claimed_at:null};
+ assert.equal(space.sync({decorations:[],gifts:[hidden],seeds:[]},0),true);
+ assert.equal(space.clear(iso(...spot),.26),false);
+ assert.equal(space.clear(iso(spot[0]+.3,spot[1]),.26),false);
+ space.sync({decorations:[],gifts:[{...hidden,claimed_at:new Date().toISOString()}],seeds:[]},0);
+ assert.equal(space.clear(iso(...spot),.26),true);
+});
