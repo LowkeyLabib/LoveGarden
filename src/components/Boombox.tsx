@@ -75,18 +75,61 @@ export function useDedication(enabled:boolean){
  return {song,closeSong,receive};
 }
 
+type Tuned={blob:Blob;url:string};
+const mb=(bytes:number)=>(bytes/1048576).toFixed(1)+' MB';
+const isMp3=(file:File)=>(/\.mp3$/i.test(file.name)||/^audio\/(mpeg|mp3|x-mp3)$/i.test(file.type))&&file.size>0&&file.size<=25*1024*1024;
+
 export function BoomboxForm({close,notify}:{close:()=>void;notify:(s:string)=>void}){
  const [history,setHistory]=useState(false);
  const [file,setFile]=useState<File|null>(null),[title,setTitle]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ // The song is turned into its radio version on this device before anything is uploaded.
+ const [tuning,setTuning]=useState<number|null>(null),[tuned,setTuned]=useState<Tuned|null>(null),[previewing,setPreviewing]=useState(false);
  const uploadRef=useRef<{path:string;stored:boolean}|null>(null);
- async function save(){
-  if(!file||!supabase||busy)return;
-  setError('');setBusy(true);
+ const tuneRef=useRef<AbortController|null>(null),previewRef=useRef<{player:HTMLAudioElement;fade:ReturnType<typeof attachBoomboxFade>}|null>(null);
+ const stopPreview=useCallback(()=>{
+  const preview=previewRef.current;previewRef.current=null;
+  if(preview){preview.player.pause();preview.fade.dispose();preview.player.removeAttribute('src');preview.player.load();}
+  setPreviewing(false);
+ },[]);
+ useEffect(()=>()=>{tuneRef.current?.abort();stopPreview();},[stopPreview]);
+ useEffect(()=>()=>{if(tuned)URL.revokeObjectURL(tuned.url);},[tuned]);
+ async function choose(next:File|null){
+  tuneRef.current?.abort();stopPreview();
+  uploadRef.current=null;setError('');setTuned(null);setTuning(null);
+  setFile(next);setTitle(next?.name.replace(/\.mp3$/i,'').slice(0,120)??'');
+  if(!next)return;
+  if(!isMp3(next)){setError('Choose an MP3 up to 25 MB.');return;}
+  const controller=new AbortController();tuneRef.current=controller;
+  setTuning(0);
   try{
-   if((!/\.mp3$/i.test(file.name)&&!/^audio\/(mpeg|mp3|x-mp3)$/i.test(file.type))||file.size>25*1024*1024||!file.size)throw Error('Choose an MP3 up to 25 MB.');
+   const {tuneSong}=await import('../audio/radio/tuneSong');
+   const blob=await tuneSong(next,fraction=>{if(!controller.signal.aborted)setTuning(fraction);},controller.signal);
+   if(controller.signal.aborted)return;
+   if(blob.size>25*1024*1024)throw Error('The radio version is over 25 MB. Try a shorter song.');
+   setTuned({blob,url:URL.createObjectURL(blob)});
+  }catch(e){
+   if(controller.signal.aborted)return;
+   setError((e as {message?:string})?.message??'This song couldn’t be tuned. Try another MP3.');
+  }finally{
+   if(tuneRef.current===controller){tuneRef.current=null;setTuning(null);}
+  }
+ }
+ function preview(){
+  if(previewing||!tuned){stopPreview();return;}
+  // Plays at the same level and with the same fades Mehezad will hear.
+  const player=new Audio(tuned.url),fade=attachBoomboxFade(player);
+  previewRef.current={player,fade};
+  player.addEventListener('ended',stopPreview,{once:true});
+  setPreviewing(true);
+  void fade.play()?.catch(()=>stopPreview());
+ }
+ async function save(){
+  if(!file||!tuned||!supabase||busy)return;
+  stopPreview();setError('');setBusy(true);
+  try{
    const upload=uploadRef.current??={path:crypto.randomUUID()+'.mp3',stored:false};
    if(!upload.stored){
-    const {error}=await supabase.storage.from('dedications').upload(upload.path,await file.arrayBuffer(),{contentType:'audio/mpeg',upsert:false});
+    const {error}=await supabase.storage.from('dedications').upload(upload.path,await tuned.blob.arrayBuffer(),{contentType:'audio/mpeg',upsert:false});
     if(error){
      // A prior upload may have succeeded even though its response was lost.
      const existing=await supabase.storage.from('dedications').exists(upload.path);
@@ -102,10 +145,14 @@ export function BoomboxForm({close,notify}:{close:()=>void;notify:(s:string)=>vo
    setError(message);
   }finally{setBusy(false);}
  }
- return <Modal title="A song for Mehezad" subtitle={history?"See when Mehezad’s boombox started each song.":"Leave an MP3 for her next sign-in. A new song replaces the waiting one."} onClose={()=>{if(!busy)close();}}>
- <div className="collection-tabs" role="group" aria-label="Boombox"><button aria-pressed={!history} className={!history?'selected':''} disabled={busy} onClick={()=>setHistory(false)}>Leave a song</button><button aria-pressed={history} className={history?'selected':''} disabled={busy} onClick={()=>setHistory(true)}>History</button></div>
+ const working=busy||tuning!==null;
+ return <Modal title="A song for Mehezad" subtitle={history?"See when Mehezad’s boombox started each song.":"Leave an MP3 for her next sign-in. It’s tuned into an old radio sound first. A new song replaces the waiting one."} onClose={()=>{if(!busy)close();}}>
+ <div className="collection-tabs" role="group" aria-label="Boombox"><button aria-pressed={!history} className={!history?'selected':''} disabled={working} onClick={()=>{stopPreview();setHistory(false);}}>Leave a song</button><button aria-pressed={history} className={history?'selected':''} disabled={working} onClick={()=>{stopPreview();setHistory(true);}}>History</button></div>
  {history&&<BoomboxHistory/>}
- <div hidden={history}><form onSubmit={e=>{e.preventDefault();void save();}}><label>MP3 file · up to 25 MB<input type="file" accept="audio/*,.mp3" required disabled={busy} onChange={e=>{const f=e.target.files?.[0]??null;uploadRef.current=null;setFile(f);setTitle(f?.name.replace(/\.mp3$/i,'').slice(0,120)??'');}}/></label><label>Song name<input required maxLength={120} value={title} disabled={busy} onChange={e=>setTitle(e.target.value)}/></label>{error&&<p role="alert">{error}</p>}<button className="primary" disabled={busy||!file||!title.trim()}>{busy?'Uploading…':'Leave a song'}</button></form></div></Modal>;
+ <div hidden={history}><form onSubmit={e=>{e.preventDefault();void save();}}><label>MP3 file · up to 25 MB<input type="file" accept="audio/*,.mp3" required disabled={busy} onChange={e=>void choose(e.target.files?.[0]??null)}/></label>
+ {tuning!==null&&<p role="status">Tuning the radio… {Math.round(tuning*100)}%</p>}
+ {tuned&&<p role="status">Radio version ready · {mb(tuned.blob.size)} <button type="button" className="secondary" disabled={busy} aria-pressed={previewing} onClick={preview}>{previewing?'Stop preview':'Preview'}</button></p>}
+ <label>Song name<input required maxLength={120} value={title} disabled={busy} onChange={e=>setTitle(e.target.value)}/></label>{error&&<p role="alert">{error}</p>}<button className="primary" disabled={working||!file||!tuned||!title.trim()}>{busy?'Uploading…':tuning!==null?'Tuning the radio…':'Leave a song'}</button></form></div></Modal>;
 }
 
 export function BoomboxPlayer({song,close,onPlaying,receive,notify}:{song:Song;close:()=>void;onPlaying:(v:boolean)=>void;receive:(receipt:Receipt)=>void;notify:(message:string)=>void}){

@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {GardenAudio,parsePreferences,pauseFade,resumeFade} from '../src/audio/GardenAudio.ts';
-import {dedicationVolume} from '../src/audio/boomboxFade.ts';
+import {dedicationVolume,level} from '../src/audio/boomboxFade.ts';
 
-test('dedications ease in and out at 30 percent, including short clips and late metadata',()=>{
- for(const [time,length,want] of [[0,10,0],[.4,10,.15],[5,10,.3],[9.4,10,.15],[10,10,0],
-  [0,1,0],[.5,1,.3],[.75,1,.15],[1,1,0],[.4,NaN,.15],[4,Infinity,.3]]){
-  assert.ok(Math.abs(dedicationVolume(time,length)-want)<1e-8);
+test('dedications ease in and out at 35 percent, including short clips and late metadata',()=>{
+ for(const [time,length,want] of [[0,10,0],[.4,10,.5],[5,10,1],[9.4,10,.5],[10,10,0],
+  [0,1,0],[.5,1,1],[.75,1,.5],[1,1,0],[.4,NaN,.5],[4,Infinity,1]]){
+  assert.ok(Math.abs(dedicationVolume(time,length)-want*level)<1e-8);
  }
 });
 

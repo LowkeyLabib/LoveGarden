@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Radio preview · LoveGarden dev</title>
+<style>body{font:16px system-ui,sans-serif;max-width:40rem;margin:2rem auto;padding:0 1rem;line-height:1.5}button,input{font:inherit}audio{width:100%}p.small{color:#666;font-size:.9em}</style></head>
+<body>
+<h1>Boombox radio preview</h1>
+<p class="small">Local test page (only in <code>npm run dev</code>, never deployed). It tunes an MP3 exactly the way Labib’s “A song for Mehezad” form does, without signing in or uploading anything.</p>
+<p><label>MP3 <input id="file" type="file" accept="audio/*,.mp3"></label></p>
+<p id="status" role="status"></p>
+<p><button id="play" hidden>Play like Mehezad hears it</button> <a id="download" hidden download="radio.mp3">Download the radio version</a></p>
+<p class="small">Compare: <button id="original" hidden>Play the original</button></p>
+<script type="module" src="/src/dev/radioPreview.ts"></script>
+</body>
+</html>
