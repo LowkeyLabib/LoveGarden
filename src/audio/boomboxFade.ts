@@ -1,9 +1,8 @@
 /**
- * Songs are tuned into a radio version at upload, loudness-normalised to radioLoudness (-16 LUFS).
- * The garden soundtrack is about -22 LUFS at a default volume of .25 (about -34 LUFS heard), so .35
- * (about -25.5 LUFS heard) puts a song roughly 8 dB above the garden music it replaces.
+ * Songs play at full volume: the radio version made at upload already sets their level
+ * (radioLoudness, -16 LUFS), so nothing is turned down here. Only the short fades remain.
  */
-export const level=.35;
+export const level=1;
 const fadeIn=.8;
 const fadeOut=1.2;
 
