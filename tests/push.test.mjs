@@ -75,11 +75,12 @@ test('Web Push queues notices for the partner and the sender delivers them once'
   await as(gardener);await db.query('select public.make_wish($1)',['From Labib']);
   await as(caretaker);await db.query('select public.make_wish($1)',['From Mehezad']);
   const rows=await outbox();
-  assert.deepEqual(rows.map(r=>[r.role,r.kind]),[['CARETAKER','gift_hidden'],['GARDENER','gift_found'],['CARETAKER','song_waiting'],
+  // Leaving a song sends Mehezad nothing; only the play reaches Labib.
+  assert.deepEqual(rows.map(r=>[r.role,r.kind]),[['CARETAKER','gift_hidden'],['GARDENER','gift_found'],
    ['GARDENER','song_played'],['CARETAKER','wish'],['GARDENER','wish']]);
   assert.deepEqual(rows[0].payload,{gift_id:gift});
   assert.equal(rows[1].payload.gift,'Teddy bear');
-  assert.deepEqual(rows.slice(4).map(r=>r.payload.by),['GARDENER','CARETAKER']);
+  assert.deepEqual(rows.slice(3).map(r=>r.payload.by),['GARDENER','CARETAKER']);
   for(const text of ['Our song title','From Labib','A note'])assert.ok(!JSON.stringify(rows).includes(text));
   await clearOutbox();
  });

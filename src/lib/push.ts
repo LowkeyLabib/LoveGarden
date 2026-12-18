@@ -5,7 +5,6 @@ export const pushKinds = [
  {kind:'planted',label:'A flower was planted',for:'CARETAKER'},
  {kind:'bloom_ready',label:'A bloom is ready to open',for:'CARETAKER'},
  {kind:'gift_hidden',label:'A gift was hidden',for:'CARETAKER'},
- {kind:'song_waiting',label:'A song is waiting',for:'CARETAKER'},
  {kind:'watered',label:'Your flower was watered',for:'GARDENER'},
  {kind:'bloom_opened',label:'Your bloom was opened',for:'GARDENER'},
  {kind:'gift_found',label:'Your gift was found',for:'GARDENER'},
