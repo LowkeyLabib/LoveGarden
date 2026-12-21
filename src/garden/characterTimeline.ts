@@ -5,6 +5,9 @@ import {isActiveFlower} from '../lib/flowers.ts';
 
 export const characterStepMs=80;
 const sharedInterval=240_000;
+// Longest walk over to a fresh run before they are simply placed there. A cat napping in a house
+// behind the north fence needs about 30 s to get round to the middle of the garden.
+const handoverMs=40_000;
 const handoverPoints=(poses:CharacterPose[],director:CharacterDirector)=>({
  ...Object.fromEntries(poses.map(p=>[p.person,groundPoint(p.x,p.y)])),shontu:director.cat.point,kitten:director.kitten.point});
 const sleepingArt=new Set(['belly','curl','side','loaf']);
@@ -100,7 +103,7 @@ export class CharacterTimeline {
     this.shadow={director,tick,since:target};
     this.local.handover=handoverPoints(poses,director);
    }
-   if(reduced||this.local.caughtUp()||target-(this.shadow?.since??target)>25_000){
+   if(reduced||this.local.caughtUp()||target-(this.shadow?.since??target)>handoverMs){
     this.local=null;
     this.shadow=null;
     this.tick=null;

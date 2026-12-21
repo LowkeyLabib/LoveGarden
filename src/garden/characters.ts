@@ -643,7 +643,9 @@ export class CharacterDirector{
     }
    }
    const cat=this.handover.shontu,kitten=this.handover.kitten;
-   this.catsThere=(!cat||this.cat.follow(this.map,cat,seconds))&&(!kitten||this.kitten.follow(this.map,kitten,seconds));
+   // Both walk over at once: the kitten doesn't wait for Shontu to get there first.
+   const catThere=!cat||this.cat.follow(this.map,cat,seconds),kittenThere=!kitten||this.kitten.follow(this.map,kitten,seconds);
+   this.catsThere=catThere&&kittenThere;
    return visible.map(actor=>{
     const p=iso(actor.point.u,actor.point.v);
     return {person:actor.person,...p,depth:p.y,pose:actor.pose==='sit'?'idle':actor.pose,direction:actor.direction,frame:actor.pose==='walk'?Math.floor(now/150)%4:0,hearts:false};

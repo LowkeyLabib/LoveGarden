@@ -61,3 +61,19 @@ test('in the running garden, the cats keep going back to the freely placed house
   assert.ok(naps.adult>=3&&naps.kitten>=3,`precise ${precise}: ${JSON.stringify(naps)}`);
  }
 });
+
+test('nobody jumps when a fresh run of the garden starts while the cats nap in a house',async()=>{
+ const {CharacterTimeline}=await import('../src/garden/characterTimeline.ts');
+ const epoch=Date.parse('2026-01-01T00:00:00Z'),garden={...state,epoch,serverTime:epoch,role:'GUEST'};
+ const timeline=new CharacterTimeline(true),start=epoch+3_600_000;
+ let last={},largest=0,where='';
+ for(let t=start;t<start+20*60_000;t+=40){
+  const all=[...timeline.sample(garden,t,false),{...timeline.cat(t,false),person:'shontu'},{...timeline.kitten(t,false),person:'kitten'}];
+  for(const p of all){
+   const l=last[p.person];
+   if(l&&!p.away&&!l.away){const d=Math.hypot(p.x-l.x,p.y-l.y);if(d>largest){largest=d;where=`${p.person} at ${((t-start)/1000).toFixed(1)}s`;}}
+   last[p.person]=p;
+  }
+ }
+ assert.ok(largest<15,`largest single-frame move was ${largest.toFixed(1)}px (${where})`);
+});

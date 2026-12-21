@@ -16,13 +16,16 @@ export const beds={adult:{x:-10,y:16},kitten:{x:12,y:16}};
 export const catHouseWalls={u:-.4,v:-.4,halfU:1.05,halfV:1.05};
 /** The post between the beds. Too thin for the coarse walking map, whose paths only test their corners. */
 export const catHousePost={u:.78,v:.78,halfU:.12,halfV:.12};
+const firstNapMs=30000;
 export class CatHouse{
  private sites:Site[]=[];private next=0;private round=0;private visit?:Visit;
  reset(sites=this.sites){this.sites=sites;this.visit=undefined;this.next=0;}
  has(who:Visitor){return !!this.visit?.paths[who];}
  step(now:number,dt:number,map:WalkingMap,adult:Shontu,kitten:Kitten){
   if(!this.sites.length)return;
-  if(!this.next)this.next=now+8500;
+  // A fresh run of the garden starts with up to 25 s of both cats walking over from the last one:
+  // its first nap waits until then, so they never chase a cat who is already off to a house.
+  if(!this.next)this.next=now+firstNapMs;
   if(!this.visit&&now>=this.next){
    this.next=now+4000;
    const visitors:Visitor[]=this.round%4===1?['adult']:this.round%4===3?['kitten']:['adult','kitten'];
