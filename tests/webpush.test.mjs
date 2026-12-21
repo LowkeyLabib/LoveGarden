@@ -91,6 +91,9 @@ test('notices name catalog items only and open the right place',()=>{
  assert.deepEqual(noticeFor('garden_message',{title:'LoveGarden',body:'Hello 🌸',url:'https://example.org'}),{
   title:'LoveGarden',body:'Hello 🌸',url:'/',tag:'garden_message',ttl:86400,urgency:'normal'
  });
+ assert.deepEqual(noticeFor('caretaker_sign_in',{body:'ignored'}),{
+  title:'LoveGarden',body:'Mehezad signed in to the garden.',tag:'caretaker_sign_in',url:'/',ttl:600,urgency:'normal'
+ });
  assert.equal(noticeFor('wish',{by:'GARDENER'}).title,'✨ Labib made a wish');
  assert.equal(noticeFor('wish',{by:'CARETAKER'}).title,'✨ Mehezad made a wish');
  assert.equal(noticeFor('purchase',{item:'Garden bench'}).body,'Garden bench is now in the garden collection.');

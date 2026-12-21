@@ -59,6 +59,35 @@ test('Web Push queues notices for the partner and the sender delivers them once'
   await as(gardener);await save(device(2));
  });
 
+ await t.test('only fresh caretaker logins notify Labib, once per session',async()=>{
+  const [first,second,old,other]=Array.from({length:4},()=>crypto.randomUUID());
+  const notify=()=>db.query('select public.notify_garden_sign_in()');
+  await db.exec('reset role');
+  await db.query(`insert into auth.sessions values
+   ($1,$5,now()-interval '1 minute'),($2,$5,now()),($3,$5,now()-interval '1 hour'),($4,$6,now())`,
+   [first,second,old,other,caretaker,gardener]);
+  await as(null,'anon');
+  await assert.rejects(notify,/permission denied/);
+  for(const [user,session] of [[gardener,other],[stranger,first],[caretaker,old],[caretaker,other],[caretaker,null]]){
+   await as(user,'authenticated',session);
+   await notify();
+  }
+  assert.deepEqual(await outbox(),[]);
+  for(const session of [first,first,second]){
+   await as(caretaker,'authenticated',session);
+   await notify();
+  }
+  const rows=await outbox();
+  assert.deepEqual(rows.map(r=>[r.role,r.kind,r.payload]),Array(2).fill(['GARDENER','caretaker_sign_in',{}]));
+  assert.ok(!JSON.stringify(rows).includes(first));
+  await as(gardener);
+  await db.query("select public.set_push_preferences(array['watered'])");
+  await as(null,'service_role');
+  assert.deepEqual((await one('select public.claim_push_batch() b')).b,[]);
+  await clearOutbox();
+  await db.query('delete from private.push_preferences where user_id=$1',[gardener]);
+ });
+
  await t.test('planting, watering and opening notify the other person, never the actor',async()=>{
   await as(gardener);
   await db.query('select public.plant_seed($1,0,$2,$3,null,null,$4)',[flower,'rose','Secret words','']);

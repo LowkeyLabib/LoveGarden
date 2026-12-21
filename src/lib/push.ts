@@ -9,6 +9,7 @@ export const pushKinds = [
  {kind:'bloom_opened',label:'Your bloom was opened',for:'GARDENER'},
  {kind:'gift_found',label:'Your gift was found',for:'GARDENER'},
  {kind:'song_played',label:'Your song was played',for:'GARDENER'},
+ {kind:'caretaker_sign_in',label:'Mehezad signs in',for:'GARDENER'},
  {kind:'purchase',label:'Something was bought',for:'GARDENER'},
  {kind:'wish',label:'A wish on the shooting star',for:'BOTH'},
 ] as const;

@@ -3,7 +3,7 @@
 
 export type PushKind =
   | 'planted' | 'watered' | 'bloom_ready' | 'bloom_opened' | 'gift_hidden' | 'gift_found'
-  | 'song_waiting' | 'song_played' | 'wish' | 'purchase' | 'test' | 'garden_message';
+  | 'song_waiting' | 'song_played' | 'wish' | 'purchase' | 'test' | 'garden_message' | 'caretaker_sign_in';
 
 export type Notice = {
   title: string;
@@ -31,6 +31,8 @@ export function noticeFor(kind: string, payload: Payload = {}): Notice {
   const flowerUrl = seed ? `/?open=flower:${seed}` : '/';
   const day = 24 * 60 * 60;
   switch (kind as PushKind) {
+    case 'caretaker_sign_in':
+      return { title: 'LoveGarden', body: 'Mehezad signed in to the garden.', tag: 'caretaker_sign_in', url: '/', ttl: 10 * 60, urgency: 'normal' };
     case 'garden_message':
       return {
         title: typeof payload.title === 'string' ? payload.title : 'LoveGarden',
