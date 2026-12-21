@@ -43,7 +43,20 @@ export function Compose({mode,spot,point,onChooseSpot,state,now,onDone,onCancel}
 }
 export function Login({onClose,onSignedIn}:{onClose:()=>void;onSignedIn:()=>void}){
  const [email,setEmail]=useState(''),[password,setPassword]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
- async function submit(e:FormEvent){e.preventDefault();if(!supabase||busy)return;setBusy(true);setError('');try{const {error}=await supabase.auth.signInWithPassword({email,password});if(error)throw error;onSignedIn();}catch(err){setError(errorMessage(err));}finally{setBusy(false);}}
+ async function submit(e:FormEvent){
+  e.preventDefault();
+  if(!supabase||busy)return;
+  setBusy(true);
+  setError('');
+  try{
+   const {error}=await supabase.auth.signInWithPassword({email,password});
+   if(error)throw error;
+   // Auth listeners also fire on tab focus. Only a successful form login should notify.
+   void rpc('notify_garden_sign_in',{}).catch(()=>undefined);
+   onSignedIn();
+  }catch(err){setError(errorMessage(err));}
+  finally{setBusy(false);}
+ }
  return <Modal title="Welcome home" subtitle="A little world, just for the two of you." onClose={onClose}>{supabase?<form onSubmit={submit} className="login-form"><div className="login-illustration"><ItemPicture kind="arch"/><span>YOUR LITTLE WORLD AWAITS</span></div><label htmlFor="email">Email address</label><input id="email" autoComplete="username" type="email" value={email} onChange={e=>setEmail(e.target.value)} required/><label htmlFor="password">Password</label><input id="password" autoComplete="current-password" type="password" value={password} onChange={e=>setPassword(e.target.value)} required/>{error&&<p className="form-error" role="alert">{error}</p>}<button className="primary full" disabled={busy}>{busy?'Opening the gate…':'Enter our garden'}<Icon name="leaf" size={18}/></button><p className="small muted">Your memories, your favorite person, your little garden.</p></form>:<Empty icon="leaf" title="Your garden is ready to connect" text="Supabase setup is still needed before signing in. You can explore the illustrated garden in the meantime."/>}</Modal>;
 }
 export function Empty({icon,title,text}:{icon:string;title:string;text:string}){return <div className="empty-state"><span><Icon name={icon} size={36}/></span><h3>{title}</h3><p>{text}</p></div>}

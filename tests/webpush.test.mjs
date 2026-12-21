@@ -88,6 +88,12 @@ test('notices name catalog items only and open the right place',()=>{
  const seed='20000000-0000-0000-0000-000000000001';
  assert.deepEqual(noticeFor('planted',{flower:'Blush rose',seed}),{title:'🌱 Labib planted a flower for you',body:'A blush rose is waiting for water.',tag:'planted',url:`/?open=flower:${seed}`,ttl:86400,urgency:'normal'});
  assert.equal(noticeFor('bloom_ready',{flower:'Honey daisy',seed:'not-an-id'}).url,'/');
+ assert.deepEqual(noticeFor('garden_message',{title:'LoveGarden',body:'Hello 🌸',url:'https://example.org'}),{
+  title:'LoveGarden',body:'Hello 🌸',url:'/',tag:'garden_message',ttl:86400,urgency:'normal'
+ });
+ assert.deepEqual(noticeFor('caretaker_sign_in',{body:'ignored'}),{
+  title:'LoveGarden',body:'Mehezad signed in to the garden.',tag:'caretaker_sign_in',url:'/',ttl:600,urgency:'normal'
+ });
  assert.equal(noticeFor('wish',{by:'GARDENER'}).title,'✨ Labib made a wish');
  assert.equal(noticeFor('wish',{by:'CARETAKER'}).title,'✨ Mehezad made a wish');
  assert.equal(noticeFor('purchase',{item:'Garden bench'}).body,'Garden bench is now in the garden collection.');
