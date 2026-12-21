@@ -28,6 +28,31 @@ test('Web Push queues notices for the partner and the sender delivers them once'
   assert.equal((await one('select count(*)::int n from private.push_subscriptions')).n,1);
  });
 
+ await t.test('only Labib can send one direct message to the caretaker, with no retained text',async()=>{
+  const id=crypto.randomUUID();
+  const send=(body='Hello',key=id)=>one('select public.send_garden_message($1,$2,$3) queued',[key,'LoveGarden',body]);
+  await as(null,'anon');
+  await assert.rejects(()=>send(),/permission denied/);
+  for(const user of [stranger,caretaker]){
+   await as(user);
+   await assert.rejects(()=>send(),/Only Labib/);
+  }
+  await as(gardener);
+  await assert.rejects(()=>send(' '),/Use a title/);
+  await assert.rejects(()=>send('a'.repeat(241)),/Use a title/);
+  assert.equal((await send()).queued,true);
+  assert.equal((await send('Another',crypto.randomUUID())).queued,false);
+  assert.deepEqual(await outbox(),[{role:'CARETAKER',kind:'garden_message',source_id:id,payload:{title:'LoveGarden',body:'Hello'}}]);
+  await as(null,'service_role');
+  const [notice]=(await one('select public.claim_push_batch() batch')).batch;
+  await db.query('select public.finish_push_batch($1)',[JSON.stringify([{id:notice.id,sent:true,delivered:[],gone:[]}])]);
+  assert.deepEqual((await outbox())[0].payload,{});
+  await db.exec("update private.push_outbox set created_at=now()-interval '2 minutes'");
+  await as(gardener);
+  assert.equal((await send()).queued,false);
+  await clearOutbox();
+ });
+
  await t.test('nothing is queued for someone with no device',async()=>{
   await as(caretaker);await db.query('select public.make_wish($1)',['A quiet wish']);
   assert.deepEqual(await outbox(),[]);

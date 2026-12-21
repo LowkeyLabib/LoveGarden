@@ -1,10 +1,9 @@
-// What each notification says. Payloads carry catalog names only (a flower, a gift, an
-// item), never memory text, wishes or song titles: they pass through Apple, Google and
-// Mozilla push servers.
+// Only a deliberately composed garden message includes free text. Game events
+// never include memory text, wishes or song titles.
 
 export type PushKind =
   | 'planted' | 'watered' | 'bloom_ready' | 'bloom_opened' | 'gift_hidden' | 'gift_found'
-  | 'song_waiting' | 'song_played' | 'wish' | 'purchase' | 'test';
+  | 'song_waiting' | 'song_played' | 'wish' | 'purchase' | 'test' | 'garden_message';
 
 export type Notice = {
   title: string;
@@ -18,7 +17,7 @@ export type Notice = {
   urgency: 'low' | 'normal' | 'high';
 };
 
-type Payload = { flower?: unknown; seed?: unknown; gift?: unknown; gift_id?: unknown; item?: unknown; by?: unknown };
+type Payload = { flower?: unknown; seed?: unknown; gift?: unknown; gift_id?: unknown; item?: unknown; by?: unknown; title?: unknown; body?: unknown };
 
 const name = (value: unknown, fallback: string) =>
   typeof value === 'string' && value.trim() ? value.trim().slice(0, 60) : fallback;
@@ -32,6 +31,12 @@ export function noticeFor(kind: string, payload: Payload = {}): Notice {
   const flowerUrl = seed ? `/?open=flower:${seed}` : '/';
   const day = 24 * 60 * 60;
   switch (kind as PushKind) {
+    case 'garden_message':
+      return {
+        title: typeof payload.title === 'string' ? payload.title : 'LoveGarden',
+        body: typeof payload.body === 'string' ? payload.body : '',
+        tag: 'garden_message', url: '/', ttl: day, urgency: 'normal',
+      };
     case 'planted':
       return { title: '🌱 Labib planted a flower for you', body: `A ${flower} is waiting for water.`, tag: 'planted', url: flowerUrl, ttl: day, urgency: 'normal' };
     case 'watered':
