@@ -1,6 +1,6 @@
 import {Shontu,type HumanCatPose} from './shontu.ts';
 import {Kitten} from './kitten.ts';
-import {CatHouse} from './catHouse.ts';
+import {CatHouse,catHouseWalls} from './catHouse.ts';
 import {LittleMoments,type MomentPose} from './littleMoments.ts';
 import {clockState} from '../lib/clock.mjs';
 import type {GardenState,Seed} from '../lib/types';
@@ -31,7 +31,7 @@ export {walkFacing};
 export function directionTo(a:Point,b:Point):Direction{const aa=iso(a.u,a.v),bb=iso(b.u,b.v);return `${bb.y<aa.y?'n':'s'}${bb.x<aa.x?'w':'e'}`;}
 const size=(name:string)=>name==='cottage'?1.7:name==='sign'?1:name==='fountain'?1.1:/oak|pine|willow|cherry|tree/.test(name)?.85:name==='bench'?.65:/bush|hydrangea|rock/.test(name)?.55:.3;
 export class WalkingMap{
- private obstacles:{point:Point;radius:number}[];
+ private obstacles:{point:Point;halfU:number;halfV:number}[];
  private storm:boolean;
  private walkableCells=new Map<string,boolean>();
  private walkableEdges=new Map<string,boolean>();
@@ -42,7 +42,15 @@ export class WalkingMap{
   if(layout){this.footprints=new CastReviewSpace();this.footprints.sync(layout.state,layout.now);}
   this.beds=outerMask?[...spots,...retiredSpots.filter((_,i)=>outerMask&(1<<i))]:spots;
   this.storm=storm;
-  this.obstacles=[...scenery.filter(s=>/oak|pine|willow|cherry|cottage|sign|bench|bush|hydrangea|rock/.test(s.name)).map(s=>({point:inverse(s.x,s.y),radius:size(s.name)})),...decorations.flatMap(d=>{const p=decorationPoint(d);return p?[{point:p,radius:decorationRadius(d.catalog_id)||size(d.catalog_id)}]:[];})];
+  const square=(point:Point,r:number)=>({point,halfU:r,halfV:r});
+  this.obstacles=[
+   ...scenery.filter(s=>/oak|pine|willow|cherry|cottage|sign|bench|bush|hydrangea|rock/.test(s.name)).map(s=>square(inverse(s.x,s.y),size(s.name))),
+   ...decorations.flatMap(d=>{
+    const p=decorationPoint(d);if(!p)return [];
+    if(d.catalog_id==='cat-house'){const {u,v,halfU,halfV}=catHouseWalls;return [{point:{u:p.u+u,v:p.v+v},halfU,halfV}];}
+    return [square(p,decorationRadius(d.catalog_id)||size(d.catalog_id))];
+   }),
+  ];
  }
  canWalk(p:Point){
   if(p.u<walkBounds.minU||p.u>walkBounds.maxU||p.v<walkBounds.minV||p.v>walkBounds.maxV)return false;
@@ -50,7 +58,7 @@ export class WalkingMap{
   if(this.storm)return true;
   if(pondRadius(p.u,p.v)<1.11)return false;
   if(this.beds.some(spot=>Math.abs(p.u-spot.u)<.8&&Math.abs(p.v-spot.v)<.8))return false;
-  return !this.obstacles.some(o=>Math.abs(p.u-o.point.u)<o.radius&&Math.abs(p.v-o.point.v)<o.radius);
+  return !this.obstacles.some(o=>Math.abs(p.u-o.point.u)<o.halfU&&Math.abs(p.v-o.point.v)<o.halfV);
  }
  canTravel(from:Point,to:Point){
   const steps=Math.max(1,Math.ceil(distance(from,to)/2));
@@ -613,7 +621,9 @@ export class CharacterDirector{
   const social=visiting||phase>=80;
   const a=this.labib,b=this.mehezad;
   const visible=this.actors;
-  if(!reduced){
+  // While both cats walk over to where a fresh run of the garden has them, no house nap pulls them away.
+  if(!reduced&&this.handover&&!state.boombox&&!this.trip)this.catHouse.reset();
+  else if(!reduced){
    const wasNapping=this.catHouse.has('adult');
    this.catHouse.step(now,seconds,this.map,this.cat,this.kitten);
    if(wasNapping&&!this.catHouse.has('adult')&&!this.storm)

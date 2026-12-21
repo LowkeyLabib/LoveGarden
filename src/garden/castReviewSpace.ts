@@ -2,6 +2,7 @@ import {placementScenery} from './decorationPlacement.ts';
 import {isActiveFlower} from '../lib/flowers.ts';
 import type {GardenState} from '../lib/types';
 import {swingFootprint} from './swing.ts';
+import {catHousePost,catHouseWalls} from './catHouse.ts';
 import {decorationPoint,fenceRuns,grid,giftPoint,giftRadius,groundPoint,iso,placementRadius,pondRadius,retiredSpots,scenery,spots} from './world.ts';
 
 type Point={x:number;y:number};
@@ -72,6 +73,7 @@ export class CastReviewSpace {
    ...state.decorations.flatMap(d=>{
     const p=decorationPoint(d);
     if(!p)return [];
+    if(d.catalog_id==='cat-house')return [catHouseWalls,catHousePost].map(({u,v,halfU,halfV})=>({point:{u:p.u+u,v:p.v+v},halfU,halfV}));
     if(d.catalog_id==='garden-swing')return swingFootprint.map(({u,v,halfU,halfV})=>({point:{u:p.u+u,v:p.v+v},halfU,halfV}));
     return [d.catalog_id==='bench'?benchFootprint(p,d.facing??0):{point:p,radius:placementRadius(d.catalog_id)}];
    }),

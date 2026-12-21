@@ -8,6 +8,14 @@ type Visitor='adult'|'kitten';
 type Visit={paths:Partial<Record<Visitor,Point[]>>;deadline:number;wake:number};
 // These are the two open-front sleeping pads, outside the solid rear wall.
 export const beds={adult:{x:-10,y:16},kitten:{x:12,y:16}};
+/**
+ * What blocks walking, in garden tiles from the house's anchor: its back walls and roofed middle.
+ * The open porch in front stays walkable, so both cats can reach their beds wherever the house is
+ * placed. Decorations still keep the whole house clear.
+ */
+export const catHouseWalls={u:-.4,v:-.4,halfU:1.05,halfV:1.05};
+/** The post between the beds. Too thin for the coarse walking map, whose paths only test their corners. */
+export const catHousePost={u:.78,v:.78,halfU:.12,halfV:.12};
 export class CatHouse{
  private sites:Site[]=[];private next=0;private round=0;private visit?:Visit;
  reset(sites=this.sites){this.sites=sites;this.visit=undefined;this.next=0;}

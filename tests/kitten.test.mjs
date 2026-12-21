@@ -39,7 +39,7 @@ test('shared, adult-only and kitten-only house naps use separate reachable beds'
  for(let t=1000;t<500000;t+=160){
   house.step(t,.16,m,a,k);
   const asleep=(who,pet)=>house.has(who)&&Math.hypot(iso(pet.point.u,pet.point.v).x-site.x-beds[who].x,
-   iso(pet.point.u,pet.point.v).y-site.y-beds[who].y)<.01;
+   iso(pet.point.u,pet.point.v).y-site.y-beds[who].y)<.05;// a walk ends within .05 px of its goal
   const adult=asleep('adult',a),little=asleep('kitten',k);
   if(adult&&little)seen.add('both');
   if(adult&&!house.has('kitten'))seen.add('adult');
